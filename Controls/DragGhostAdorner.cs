@@ -1,41 +1,58 @@
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
-using System.Windows.Controls;
-using KanbanForOne.Services;
+using KanbanForOne.Models;
 
 namespace KanbanForOne.Controls;
 
 internal sealed class DragGhostAdorner : Adorner
 {
-    private VisualCollection? _visuals;
-    private FrameworkElement? _ghost;
+    private readonly DrawingVisual _ghost;
+    private readonly TranslateTransform _offset = new();
     private readonly Point _cursorOffset;
-    private readonly Size _size;
-    private double _left;
-    private double _top;
 
-    public DragGhostAdorner(UIElement adornedElement, FrameworkElement sourceElement, Point cursorOffset)
+    public DragGhostAdorner(UIElement adornedElement, FrameworkElement sourceElement, Point cursorOffset, bool isSticker = false)
         : base(adornedElement)
     {
         IsHitTestVisible = false;
         _cursorOffset = cursorOffset;
-        _size = new Size(sourceElement.ActualWidth, sourceElement.ActualHeight);
-        _ghost = CreateGhost(sourceElement, _size);
-        _visuals = new VisualCollection(this) { _ghost };
+
+        // The drag loop only moves this visual. It holds no live references to a
+        // virtualized row, whose content or data context may change during a drag.
+        var size = sourceElement.RenderSize;
+        _ghost = new DrawingVisual { Opacity = isSticker ? 0.96 : 1 };
+        using (var dc = _ghost.RenderOpen())
+        {
+            // Archive notes also use isSticker=false. Keep both note styles on their original path.
+            if (!isSticker && sourceElement is Border { DataContext: TaskItem, BorderBrush: SolidColorBrush outline } card)
+                DrawTaskEdge(dc, size, card.CornerRadius.TopLeft, outline.Color);
+            else
+                DrawShadow(dc, size, isSticker);
+            DrawSnapshot(dc, sourceElement, size, isSticker);
+        }
+        _ghost.Transform = CreatePickupTransform(size, cursorOffset, isSticker);
+        AddVisualChild(_ghost);
     }
 
-    protected override int VisualChildrenCount => _visuals?.Count ?? 0;
+    protected override int VisualChildrenCount => _ghost is null ? 0 : 1;
+
+    protected override Visual GetVisualChild(int index) =>
+        index == 0 && _ghost is not null ? _ghost : throw new ArgumentOutOfRangeException(nameof(index));
 
     public void UpdatePositionFromScreen(Point screenPosition)
     {
+        // The final GiveFeedback can arrive after the source has left the window.
+        if (PresentationSource.FromVisual(AdornedElement) is null) return;
         var position = AdornedElement.PointFromScreen(screenPosition);
-        _left = position.X - _cursorOffset.X;
-        _top = position.Y - _cursorOffset.Y;
-        InvalidateArrange();
+        var left = position.X - _cursorOffset.X;
+        var top = position.Y - _cursorOffset.Y;
+        if (_offset.X != left) _offset.X = left;
+        if (_offset.Y != top) _offset.Y = top;
     }
 
     public static bool TryGetCursorScreenPosition(out Point screenPosition)
@@ -50,93 +67,99 @@ internal sealed class DragGhostAdorner : Adorner
         return false;
     }
 
-    protected override Visual GetVisualChild(int index)
+    private Transform CreatePickupTransform(Size size, Point grip, bool isSticker)
     {
-        if (_visuals is null || index < 0 || index >= _visuals.Count)
+        if (!SystemParameters.ClientAreaAnimation) return _offset;
+
+        // The free side hangs slightly lower. The pivot stays exactly under the
+        // pointer, even when lifting from a corner or crossing a column boundary.
+        var balance = Math.Clamp(1 - 2 * grip.X / Math.Max(1, size.Width), -1, 1);
+        var angle = isSticker ? (balance > 0 ? 2.4 : -2.4) : 1.6 * balance;
+        var factor = isSticker ? 1.035 : 1.024;
+        var lift = new ScaleTransform(factor, factor, grip.X, grip.Y);
+        var tilt = new RotateTransform(angle, grip.X, grip.Y);
+        var duration = TimeSpan.FromMilliseconds(isSticker ? 145 : 155);
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var scale = new DoubleAnimation(1, factor, duration) { EasingFunction = ease, FillBehavior = FillBehavior.Stop };
+        lift.BeginAnimation(ScaleTransform.ScaleXProperty, scale);
+        lift.BeginAnimation(ScaleTransform.ScaleYProperty, scale);
+        tilt.BeginAnimation(RotateTransform.AngleProperty,
+            new DoubleAnimation(0, angle, duration) { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
+        return new TransformGroup { Children = { lift, tilt, _offset } };
+    }
+
+    private static void DrawSnapshot(DrawingContext dc, FrameworkElement source, Size size, bool isSticker)
+    {
+        var dpi = VisualTreeHelper.GetDpi(source);
+        // The sticker's tape extends above its layout slot. Include it in the
+        // snapshot without changing the grip relative to the paper.
+        var tape = isSticker ? Math.Ceiling(18 * dpi.DpiScaleY) : 0;
+        var width = Math.Max(1, (int)Math.Ceiling(size.Width * dpi.DpiScaleX));
+        var height = Math.Max(1, (int)(Math.Ceiling(size.Height * dpi.DpiScaleY) + tape));
+        var bitmap = new RenderTargetBitmap(width, height, dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+        if (isSticker)
         {
-            throw new ArgumentOutOfRangeException(nameof(index));
+            var paper = new DrawingVisual();
+            var brush = new VisualBrush
+            {
+                AutoLayoutContent = false,
+                ViewboxUnits = BrushMappingMode.Absolute,
+                Viewbox = new Rect(0, -tape / dpi.DpiScaleY, bitmap.Width, bitmap.Height),
+                Visual = source
+            };
+            using (var content = paper.RenderOpen())
+                content.DrawRectangle(brush, null, new Rect(0, 0, bitmap.Width, bitmap.Height));
+            bitmap.Render(paper);
+            brush.Visual = null;
+        }
+        else
+        {
+            bitmap.Render(source);
         }
 
-        return _visuals[index];
+        bitmap.Freeze();
+        dc.DrawImage(bitmap, new Rect(0, -tape / dpi.DpiScaleY, bitmap.Width, bitmap.Height));
     }
 
-    protected override Size MeasureOverride(Size constraint)
+    private static void DrawTaskEdge(DrawingContext dc, Size size, double radius, Color color)
     {
-        _ghost?.Measure(_size);
-        return constraint;
+        // Two flat silhouettes keep the paper edge crisp at any display scale.
+        // Copy the current color so the ghost has no binding to the recycled card.
+        var shadow = new SolidColorBrush(Color.FromArgb(28, 23, 40, 60));
+        var edge = new SolidColorBrush(color);
+        shadow.Freeze();
+        edge.Freeze();
+        dc.DrawRoundedRectangle(shadow, null, new Rect(new Point(3, 5), size), radius, radius);
+        dc.DrawRoundedRectangle(edge, null, new Rect(new Point(1, 2), size), radius, radius);
     }
 
-    protected override Size ArrangeOverride(Size finalSize)
+    private static void DrawShadow(DrawingContext dc, Size size, bool isSticker)
     {
-        _ghost?.Arrange(new Rect(new Point(_left, _top), _size));
-        return finalSize;
-    }
-
-    private static FrameworkElement CreateGhost(FrameworkElement sourceElement, Size size)
-    {
-        var bitmap = CaptureElement(sourceElement, size);
-
-        var shadow = new Border
+        // Bake just the soft silhouette once at low resolution. No live blur,
+        // no text in the effect pass, and no DPI-dependent blur cost.
+        const int padding = 36;
+        const int stride = 3;
+        var shadow = new DrawingVisual
         {
-            Width = size.Width,
-            Height = size.Height,
-            CornerRadius = new CornerRadius(8),
-            Background = ThemeService.GetBrush("EditorSurfaceBrush", "#FFFFFF"),
-            Opacity = 0.34,
-            Effect = new DropShadowEffect
-            {
-                BlurRadius = 24,
-                ShadowDepth = 10,
-                Direction = 270,
-                Opacity = 0.22
-            }
-        };
-
-        var image = new Image
-        {
-            Source = bitmap,
-            Width = size.Width,
-            Height = size.Height,
-            Stretch = Stretch.Fill,
-            Opacity = 0.72,
             Effect = new BlurEffect
             {
-                Radius = 1.6,
+                Radius = isSticker ? 23 : 20,
                 KernelType = KernelType.Gaussian,
                 RenderingBias = RenderingBias.Performance
             }
         };
-
-        return new Grid
-        {
-            Width = size.Width,
-            Height = size.Height,
-            IsHitTestVisible = false,
-            RenderTransformOrigin = new Point(0.5, 0.5),
-            RenderTransform = new RotateTransform(0.4),
-            Children =
-            {
-                shadow,
-                image
-            }
-        };
-    }
-
-    private static ImageSource CaptureElement(FrameworkElement sourceElement, Size size)
-    {
-        var dpi = VisualTreeHelper.GetDpi(sourceElement);
-        var width = Math.Max(1, (int)Math.Ceiling(size.Width * dpi.DpiScaleX));
-        var height = Math.Max(1, (int)Math.Ceiling(size.Height * dpi.DpiScaleY));
+        var ink = new SolidColorBrush(Color.FromArgb(62, 10, 23, 43));
+        var radius = isSticker ? 7 : 14;
+        var depth = isSticker ? 11 : 8;
+        using (var content = shadow.RenderOpen())
+            content.DrawRoundedRectangle(ink, null, new Rect(padding, padding + depth, size.Width, size.Height), radius, radius);
         var bitmap = new RenderTargetBitmap(
-            width,
-            height,
-            dpi.PixelsPerInchX,
-            dpi.PixelsPerInchY,
-            PixelFormats.Pbgra32);
-
-        bitmap.Render(sourceElement);
+            (int)Math.Ceiling((size.Width + 2 * padding) / stride),
+            (int)Math.Ceiling((size.Height + 2 * padding) / stride),
+            96d / stride, 96d / stride, PixelFormats.Pbgra32);
+        bitmap.Render(shadow);
         bitmap.Freeze();
-        return bitmap;
+        dc.DrawImage(bitmap, new Rect(-padding, -padding, bitmap.Width, bitmap.Height));
     }
 
     [DllImport("user32.dll")]

@@ -106,6 +106,8 @@ public sealed class DesignConditionViewModel : ObservableObject
     public string NewConditionLabel => IsReceivedArchive ? "新增接受条件" : "新增提出条件";
     public string ArchiveDateLabel => IsReceivedArchive ? "接受日期" : "提出日期";
     public string DateFilterLabel => ArchiveDateLabel;
+    public string ReceiverLabel => IsReceivedArchive ? "条件提出人" : "接收人";
+    public string KeywordHelpText => $"搜索项目、专业、{ReceiverLabel}、条件名称或文件名";
     public string ListTitle => IsReceivedArchive ? "接受条件明细" : "提出条件明细";
     public string ExportLabel => IsReceivedArchive ? "导出接受条件" : "导出提出条件";
     public string SummaryDescription => IsReceivedArchive ? "按项目、接收专业和提出专业分级" : "按项目、提出专业和接收专业分级";
@@ -470,6 +472,8 @@ public sealed class DesignConditionViewModel : ObservableObject
         OnPropertyChanged(nameof(NewConditionLabel));
         OnPropertyChanged(nameof(ArchiveDateLabel));
         OnPropertyChanged(nameof(DateFilterLabel));
+        OnPropertyChanged(nameof(ReceiverLabel));
+        OnPropertyChanged(nameof(KeywordHelpText));
         OnPropertyChanged(nameof(ListTitle));
         OnPropertyChanged(nameof(ExportLabel));
         OnPropertyChanged(nameof(SummaryDescription));

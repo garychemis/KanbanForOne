@@ -27,6 +27,7 @@ internal static class Program
         }
 
         var expectedInitialTheme = args[0] == "save-dark" ? AppTheme.Light : AppTheme.Dark;
+        var expectedScheme = args[0] == "save-dark" ? ColorScheme.Workflow : ColorScheme.Sky;
         var outputPath = Path.GetFullPath(args[1]);
         var app = new App();
         app.InitializeComponent();
@@ -43,6 +44,8 @@ internal static class Program
             initializedBeforeWindow = app.MainWindow is null;
             if (startupTheme != expectedInitialTheme || !initializedBeforeWindow)
                 throw new InvalidOperationException($"Theme was not initialized before the main window: {startupTheme}, window={app.MainWindow}.");
+            if (theme.CurrentScheme != expectedScheme)
+                throw new InvalidOperationException($"Unexpected startup scheme: {theme.CurrentScheme}.");
         };
         app.DispatcherUnhandledException += (_, e) =>
         {
@@ -66,16 +69,23 @@ internal static class Program
                         {
                             Source = new Uri($"/KanbanForOne;component/Styles/{expectedInitialTheme}Palette.xaml", UriKind.Relative)
                         };
-                        var expectedBackground = ((SolidColorBrush)palette["AppBackgroundBrush"]).Color;
+                        var expectedBackground = expectedScheme == ColorScheme.Sky
+                            ? Color.FromRgb(0x20, 0x26, 0x33)
+                            : ((SolidColorBrush)palette["AppBackgroundBrush"]).Color;
                         if (firstFrameBackground != expectedBackground)
                             throw new InvalidOperationException($"First rendered frame used {firstFrameBackground}, expected {expectedBackground}.");
                         var frame = (Border)window.FindName("WindowFrame");
                         if (frame.Background is not SolidColorBrush actualWindowBackground || actualWindowBackground.Color != expectedBackground)
                             throw new InvalidOperationException("The main window did not use the initialized theme on its first rendered frame.");
                         var firstFrameWindowBackground = actualWindowBackground.Color;
-                        if (args[0] == "save-dark") theme.SetTheme(AppTheme.Dark);
-                        if (theme.CurrentTheme != AppTheme.Dark || new ThemePreferenceStore(Path.Combine(AppPaths.DataRoot, "ui-settings.json")).Load() != AppTheme.Dark)
-                            throw new InvalidOperationException("The dark preference was not persisted.");
+                        if (args[0] == "save-dark")
+                        {
+                            theme.SetScheme(ColorScheme.Sky);
+                            theme.SetTheme(AppTheme.Dark);
+                        }
+                        var saved = new ThemePreferenceStore(Path.Combine(AppPaths.DataRoot, "ui-settings.json")).LoadAppearance();
+                        if (saved != (AppTheme.Dark, ColorScheme.Sky) || theme.CurrentScheme != saved.Scheme || theme.CurrentTheme != saved.Theme)
+                            throw new InvalidOperationException("The color scheme and dark preference were not persisted.");
 
                         Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
                         if (args[0] == "verify-pointer")
@@ -93,6 +103,7 @@ internal static class Program
                         File.WriteAllText(outputPath, JsonSerializer.Serialize(new
                         {
                             mode = args[0], processId = Environment.ProcessId, startupTheme = startupTheme.ToString(),
+                            startupScheme = expectedScheme.ToString(), persistedScheme = saved.Scheme.ToString(),
                             initializedBeforeWindow, firstFrameBackground = firstFrameBackground.ToString(),
                             windowBackground = firstFrameWindowBackground.ToString(), persistedTheme = theme.CurrentTheme.ToString(),
                             isolatedAppRoot = AppPaths.AppRoot, windowType = window.GetType().FullName,

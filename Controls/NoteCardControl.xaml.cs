@@ -5,6 +5,8 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
+using System.Windows.Media.Animation;
+using KanbanForOne.ViewModels;
 using System.Windows.Threading;
 using KanbanForOne.Models;
 
@@ -36,6 +38,22 @@ public partial class NoteCardControl : UserControl
         typeof(NoteCardControl),
         new PropertyMetadata(false));
 
+    public static readonly DependencyProperty IsStickerProperty = DependencyProperty.Register(
+        nameof(IsSticker), typeof(bool), typeof(NoteCardControl),
+        new PropertyMetadata(false, (d, _) => ((NoteCardControl)d).UpdatePaper(false)));
+
+    public bool IsSticker
+    {
+        get => (bool)GetValue(IsStickerProperty);
+        set => SetValue(IsStickerProperty, value);
+    }
+
+    public static readonly DependencyProperty IsPaperRaisedProperty = DependencyProperty.Register(
+        nameof(IsPaperRaised), typeof(bool), typeof(NoteCardControl), new PropertyMetadata(false));
+    public bool IsPaperRaised => (bool)GetValue(IsPaperRaisedProperty);
+
+    private bool _pressedHere;
+    private bool _ignoreClick;
     private Point _dragStartPoint;
     private bool _isDraggingCard;
     private AdornerLayer? _dragGhostLayer;
@@ -44,6 +62,35 @@ public partial class NoteCardControl : UserControl
     public NoteCardControl()
     {
         InitializeComponent();
+        DataContextChanged += (_, _) => UpdatePaper(false);
+        MouseEnter += (_, _) => UpdatePaper(true);
+        MouseLeave += (_, _) => UpdatePaper(true);
+        IsKeyboardFocusWithinChanged += (_, _) => UpdatePaper(true);
+    }
+
+    private void UpdatePaper(bool animate)
+    {
+        if (PaperLift is null || !IsSticker) return;
+        var raised = IsMouseOver || IsKeyboardFocusWithin;
+        var seed = DataContext is NoteItem note ? (uint)note.Id.GetHashCode() : 0;
+        var restingAngle = ((int)(seed / 17 % 15) - 7) * .26;
+        SetValue(IsPaperRaisedProperty, raised);
+        Move(PaperLift, TranslateTransform.YProperty, raised ? -5 : 0);
+        Move(PaperAngle, RotateTransform.AngleProperty, raised ? 0 : restingAngle);
+        Move(PaperScale, ScaleTransform.ScaleXProperty, raised ? 1.025 : 1);
+        Move(PaperScale, ScaleTransform.ScaleYProperty, raised ? 1.025 : 1);
+
+        void Move(Animatable element, DependencyProperty property, double to)
+        {
+            var from = (double)element.GetValue(property);
+            element.SetValue(property, to);
+            element.BeginAnimation(property, !animate || !SystemParameters.ClientAreaAnimation ? null :
+                new DoubleAnimation(from, to, TimeSpan.FromMilliseconds(raised ? 175 : 250))
+                {
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                    FillBehavior = FillBehavior.Stop
+                });
+        }
     }
 
     public ICommand? OpenCommand
@@ -72,6 +119,8 @@ public partial class NoteCardControl : UserControl
 
     private void OnPreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
+        _ignoreClick = false;
+        _pressedHere = true;
         _dragStartPoint = e.GetPosition(this);
         _isDraggingCard = false;
     }
@@ -83,7 +132,7 @@ public partial class NoteCardControl : UserControl
             return;
         }
 
-        if (e.LeftButton != MouseButtonState.Pressed || DataContext is not NoteItem note)
+        if (!_pressedHere || e.LeftButton != MouseButtonState.Pressed || DataContext is not NoteItem note)
         {
             return;
         }
@@ -97,6 +146,13 @@ public partial class NoteCardControl : UserControl
             return;
         }
 
+        if (IsSticker && Window.GetWindow(this)?.DataContext is MainWindowViewModel vm &&
+            !string.IsNullOrWhiteSpace(vm.Board.NoteSearchText))
+        {
+            _ignoreClick = true;
+            return;
+        }
+        _pressedHere = false;
         _isDraggingCard = true;
         var data = new DataObject();
         var cursorOffset = e.GetPosition(CardBorder);
@@ -123,13 +179,28 @@ public partial class NoteCardControl : UserControl
 
     private void OnMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
-        if (_isDraggingCard || DataContext is not NoteItem note)
+        _pressedHere = false;
+        if (_isDraggingCard)
         {
             _isDraggingCard = false;
             return;
         }
 
-        if (OpenCommand?.CanExecute(note) == true)
+        if (!_ignoreClick) OpenNote();
+    }
+
+    private void OnCardKeyDown(object sender, KeyEventArgs e)
+    {
+        if (IsKeyboardFocused && e.Key is Key.Enter or Key.Space)
+        {
+            e.Handled = true;
+            if (!e.IsRepeat) OpenNote();
+        }
+    }
+
+    private void OpenNote()
+    {
+        if (DataContext is NoteItem note && OpenCommand?.CanExecute(note) == true)
         {
             OpenCommand.Execute(new CardOpenPayload(note, GetAnchorBounds(), GetHostSize()));
         }
@@ -167,31 +238,6 @@ public partial class NoteCardControl : UserControl
         return Window.GetWindow(this)?.Content is FrameworkElement host
             ? new Size(host.ActualWidth, host.ActualHeight)
             : Size.Empty;
-    }
-
-    private void OnMouseEnter(object sender, MouseEventArgs e)
-    {
-        if (_isDraggingCard)
-        {
-            return;
-        }
-
-        Cursor = Cursors.Hand;
-        LiftTransform.Y = -2;
-        CardBorder.SetResourceReference(Border.BorderBrushProperty, "NoteCardHoverBorderBrush");
-        CardBorder.Effect = new DropShadowEffect
-        {
-            BlurRadius = 16,
-            ShadowDepth = 6,
-            Direction = 270,
-            Opacity = 0.08
-        };
-        InlineRestoreButton.Opacity = IsCompact ? 1 : 0;
-    }
-
-    private void OnMouseLeave(object sender, MouseEventArgs e)
-    {
-        ResetVisualState();
     }
 
     private void OnFileDragEnter(object sender, DragEventArgs e)
@@ -257,8 +303,7 @@ public partial class NoteCardControl : UserControl
         CardBorder.Opacity = 1;
         CardContent.Opacity = 1;
         CardContent.Effect = null;
-        InlineRestoreButton.Opacity = 0;
-        CardBorder.SetResourceReference(Border.BorderBrushProperty, "NoteCardBorderBrush");
+        CardBorder.ClearValue(Border.BorderBrushProperty);
         CardBorder.Effect = null;
     }
 
@@ -301,7 +346,7 @@ public partial class NoteCardControl : UserControl
         }
 
         _dragGhostLayer = layer;
-        _dragGhostAdorner = new DragGhostAdorner(adornedElement, CardBorder, cursorOffset);
+        _dragGhostAdorner = new DragGhostAdorner(adornedElement, CardBorder, cursorOffset, IsSticker);
         _dragGhostLayer.Add(_dragGhostAdorner);
         UpdateDragGhostPosition();
     }

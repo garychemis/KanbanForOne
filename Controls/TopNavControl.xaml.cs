@@ -10,6 +10,14 @@ public partial class TopNavControl : UserControl
         InitializeComponent();
     }
 
+    private void OpenTools(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { ContextMenu: { } menu } button) return;
+        menu.PlacementTarget = button;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.IsOpen = true;
+    }
+
     private void OnMinimizeClick(object sender, RoutedEventArgs e)
     {
         var window = Window.GetWindow(this);

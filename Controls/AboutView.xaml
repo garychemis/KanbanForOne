@@ -59,24 +59,10 @@
                             <TextBlock Grid.Column="1" FontSize="12" TextWrapping="Wrap">
                                 <Hyperlink AutomationProperties.Name="发送邮件至 pipingcalculator@163.com"
                                            NavigateUri="mailto:pipingcalculator@163.com"
-                                           RequestNavigate="OnExternalLinkRequestNavigate"
+                                           RequestNavigate="OnContactEmailRequestNavigate"
                                            Foreground="{DynamicResource BrandTealBrush}"
                                            ToolTip="使用默认邮件客户端发送邮件">
                                     <Run Text="{Binding ContactEmail, Mode=OneWay}" />
-                                </Hyperlink>
-                            </TextBlock>
-                        </Grid>
-
-                        <Grid Margin="0,10,0,0">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="120"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                            <TextBlock Text="其他作品" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
-                            <TextBlock Grid.Column="1" FontSize="12" TextWrapping="Wrap">
-                                <Hyperlink AutomationProperties.Name="打开其他作品展示网站"
-                                           NavigateUri="https://pipingcalculator.site"
-                                           RequestNavigate="OnExternalLinkRequestNavigate"
-                                           Foreground="{DynamicResource BrandTealBrush}"
-                                           ToolTip="使用默认浏览器打开">
-                                    <Run Text="{Binding PortfolioUrl, Mode=OneWay}" />
                                 </Hyperlink>
                             </TextBlock>
                         </Grid>

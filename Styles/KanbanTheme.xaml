@@ -2,6 +2,7 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:converters="clr-namespace:KanbanForOne.Converters">
     <converters:TaskStatusBrushConverter x:Key="TaskStatusBrushConverter" />
+    <converters:NoteColorBrushConverter x:Key="NotePaper" />
     <converters:TaskStatusBackgroundConverter x:Key="TaskStatusBackgroundConverter" />
     <converters:TaskStatusDrawerBackgroundConverter x:Key="TaskStatusDrawerBackgroundConverter" />
     <converters:TaskStatusNameConverter x:Key="TaskStatusNameConverter" />
@@ -164,6 +165,7 @@
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Background" Value="{DynamicResource DisabledBrush}" />
                             <Setter Property="BorderBrush" Value="{DynamicResource DisabledBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
                             <Setter Property="Opacity" Value="0.72" />
                             <Setter Property="Cursor" Value="Arrow" />
                         </Trigger>
@@ -243,6 +245,50 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+    </Style>
+
+    <Geometry x:Key="TodoCardIcon">M12,3 A9,9 0 1 1 11.99,3 Z</Geometry>
+    <Geometry x:Key="DoingCardIcon">M12,3 A9,9 0 1 1 11.99,3 Z M12,7 A5,5 0 0 1 12,17 Z</Geometry>
+    <Geometry x:Key="BlockedCardIcon">M12,3 A9,9 0 1 1 11.99,3 Z M10,9 V15 M14,9 V15</Geometry>
+    <Geometry x:Key="DoneCardIcon">M12,3 A9,9 0 1 1 11.99,3 Z M8,12 L11,15 16,9</Geometry>
+    <Geometry x:Key="NotesCardIcon">M4,4 H20 V15 L15,20 H4 Z M15,20 V15 H20 M8,9 H16 M8,13 H11</Geometry>
+
+    <!-- Blur only a narrow strip under the card. Text and the drag ghost stay sharp. -->
+    <Style x:Key="CardHoverShadowStyle" TargetType="Border">
+        <Setter Property="IsHitTestVisible" Value="False" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Height" Value="14" />
+        <Setter Property="Margin" Value="6,0,6,-4" />
+        <Setter Property="VerticalAlignment" Value="Bottom" />
+        <Setter Property="Opacity" Value="0" />
+        <Setter Property="Effect">
+            <Setter.Value><BlurEffect Radius="7" /></Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
+                <Setter Property="Opacity" Value="0.23" />
+            </DataTrigger>
+            <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True" />
+                    <Condition Binding="{Binding Source={x:Static SystemParameters.ClientAreaAnimation}}" Value="True" />
+                </MultiDataTrigger.Conditions>
+                <MultiDataTrigger.EnterActions>
+                    <BeginStoryboard>
+                        <Storyboard>
+                            <DoubleAnimation Storyboard.TargetProperty="Opacity" From="0" To="0.23" Duration="0:0:0.14" FillBehavior="Stop" />
+                        </Storyboard>
+                    </BeginStoryboard>
+                </MultiDataTrigger.EnterActions>
+                <MultiDataTrigger.ExitActions>
+                    <BeginStoryboard>
+                        <Storyboard>
+                            <DoubleAnimation Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.10" FillBehavior="Stop" />
+                        </Storyboard>
+                    </BeginStoryboard>
+                </MultiDataTrigger.ExitActions>
+            </MultiDataTrigger>
+        </Style.Triggers>
     </Style>
 
     <Style x:Key="CardBorderStyle" TargetType="{x:Type Border}">

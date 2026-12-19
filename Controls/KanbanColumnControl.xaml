@@ -2,8 +2,8 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:KanbanForOne.Controls"
-             xmlns:models="clr-namespace:KanbanForOne.Models"
-             MinWidth="232" Style="{StaticResource {x:Type UserControl}}">
+             x:Name="Root"
+             MinWidth="196" Style="{StaticResource {x:Type UserControl}}">
     <Border x:Name="ColumnBorder"
             AllowDrop="True"
             DragEnter="OnDragEnter"
@@ -11,183 +11,190 @@
             DragLeave="OnDragLeave"
             PreviewDrop="OnPreviewDrop"
             Drop="OnDrop"
-            MouseEnter="OnColumnMouseEnter"
-            MouseLeave="OnColumnMouseLeave"
-            BorderBrush="{DynamicResource BorderBrushSoft}"
+            Background="Transparent"
             BorderThickness="1"
-            CornerRadius="10"
-            Padding="10,10,10,12">
-        <Border.Style>
-            <Style TargetType="{x:Type Border}">
-                <Setter Property="Background" Value="{DynamicResource ColumnBackgroundBrush}" />
-                <Style.Triggers>
-                    <DataTrigger Binding="{Binding IsArchiveFilter, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                 Value="True">
-                        <Setter Property="Background" Value="{DynamicResource ArchiveColumnBackgroundBrush}" />
-                    </DataTrigger>
-                </Style.Triggers>
-            </Style>
-        </Border.Style>
-        <DockPanel>
-            <Grid DockPanel.Dock="Top"
-                  Margin="0,0,0,18">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="7" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
+            CornerRadius="11" BorderBrush="Transparent">
+        <Grid>
+            <Border IsHitTestVisible="False" CornerRadius="11" Margin="-1" BorderThickness="1"
+                    BorderBrush="{Binding Stroke, ElementName=ColumnIcon}"
+                    Background="{Binding Background, ElementName=PhaseDisc}"
+                    Visibility="{Binding Visibility, ElementName=DropIndicator}" Opacity="0.26" />
+            <DockPanel>
+                <Grid DockPanel.Dock="Top" Height="56" Margin="2,0,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
 
-                <StackPanel>
-                    <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                               FontSize="16"
-                               FontWeight="SemiBold"
-                               Foreground="{DynamicResource TextPrimaryBrush}" />
-                    <TextBlock Text="{Binding Subtitle, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                               Margin="0,3,0,0"
-                               FontSize="11"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
-                               Visibility="Collapsed" />
-                </StackPanel>
-
-                <Border Grid.Column="1"
-                        Width="20"
-                        Height="20"
-                        CornerRadius="10"
-                        VerticalAlignment="Center">
-                    <Border.Style>
-                        <Style TargetType="{x:Type Border}">
-                            <Setter Property="Background" Value="{DynamicResource ColumnInactiveBrush}" />
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsArchiveFilter, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                             Value="True">
-                                    <Setter Property="Background" Value="{DynamicResource ArchiveColumnInactiveBrush}" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Border.Style>
-                    <TextBlock Text="{Binding ElementName=CardItems, Path=Items.Count, Mode=OneWay}"
-                               FontSize="10"
-                               FontWeight="SemiBold"
-                               HorizontalAlignment="Center"
-                               VerticalAlignment="Center">
-                        <TextBlock.Style>
-                            <Style TargetType="{x:Type TextBlock}">
-                                <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+                    <Border x:Name="PhaseDisc" Width="28" Height="28" CornerRadius="14" ToolTip="{Binding Subtitle, ElementName=Root}">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="{DynamicResource TaskTodoBackgroundBrush}" />
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsArchiveFilter, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                 Value="True">
-                                        <Setter Property="Foreground" Value="{DynamicResource ArchiveModuleTextBrush}" />
+                                    <DataTrigger Binding="{Binding ColumnKind, ElementName=Root}" Value="Doing">
+                                        <Setter Property="Background" Value="{DynamicResource TaskDoingBackgroundBrush}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding ColumnKind, ElementName=Root}" Value="Blocked">
+                                        <Setter Property="Background" Value="{DynamicResource BlockedCardBackgroundBrush}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding ColumnKind, ElementName=Root}" Value="Done">
+                                        <Setter Property="Background" Value="{DynamicResource TaskDoneBackgroundBrush}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding ColumnKind, ElementName=Root}" Value="Notes">
+                                        <Setter Property="Background" Value="{DynamicResource NoteCardBackgroundBrush}" />
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
-                </Border>
-
-                <Button Grid.Column="3"
-                        x:Name="AddButton"
-                        Content="+"
-                        Click="OnAddButtonClick"
-                        Style="{StaticResource IconButtonStyle}"
-                        Width="24"
-                        MinWidth="24"
-                        Height="24"
-                        Padding="0"
-                        FontSize="15"
-                        FontWeight="SemiBold"
-                        Opacity="0.78"
-                        Visibility="{Binding IsArchiveFilter, Converter={StaticResource BooleanToVisibilityConverterEx}, ConverterParameter=Invert}"
-                        ToolTip="添加卡片" />
-            </Grid>
-
-            <Grid>
-                <ListBox x:Name="CardItems"
-                         ItemsSource="{Binding ItemsSource, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                         ItemTemplate="{Binding ItemTemplate, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                         Background="Transparent"
-                         BorderThickness="0"
-                         Padding="0"
-                         Focusable="False"
-                         ScrollViewer.VerticalScrollBarVisibility="Auto"
-                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                         ScrollViewer.CanContentScroll="True"
-                         VirtualizingPanel.IsVirtualizing="True"
-                         VirtualizingPanel.VirtualizationMode="Recycling"
-                         VirtualizingPanel.CacheLength="1"
-                         VirtualizingPanel.CacheLengthUnit="Page">
-                    <ListBox.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <VirtualizingStackPanel />
-                        </ItemsPanelTemplate>
-                    </ListBox.ItemsPanel>
-                    <ListBox.ItemContainerStyle>
-                        <Style TargetType="{x:Type ListBoxItem}">
-                            <Setter Property="Padding" Value="0" />
-                            <Setter Property="Margin" Value="0" />
-                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                            <Setter Property="VerticalContentAlignment" Value="Stretch" />
-                            <Setter Property="Background" Value="Transparent" />
-                            <Setter Property="BorderThickness" Value="0" />
-                            <Setter Property="Focusable" Value="False" />
-                            <Setter Property="Template">
-                                <Setter.Value>
-                                    <ControlTemplate TargetType="{x:Type ListBoxItem}">
-                                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
-                                    </ControlTemplate>
-                                </Setter.Value>
-                            </Setter>
-                        </Style>
-                    </ListBox.ItemContainerStyle>
-                </ListBox>
-
-                    <local:EmptyStateControl x:Name="ColumnEmptyState"
-                                             IsSubtle="True"
-                                             VerticalAlignment="Top"
-                                             Title="暂无卡片"
-                                             Message="点击右上角 + 添加一张卡片。"
-                                             Visibility="Collapsed"
-                                             Margin="0,4,0,0"
-                                             IsHitTestVisible="False" />
-
-                    <Border x:Name="DropIndicator"
-                            Visibility="Collapsed"
-                            Height="4"
-                            Margin="6,2,6,0"
-                            CornerRadius="2"
-                            Background="{DynamicResource BrandTealBrush}"
-                            BorderBrush="{DynamicResource BrandTealBrush}"
-                            BorderThickness="0"
-                            IsHitTestVisible="False"
-                            Opacity="0.9"
-                            VerticalAlignment="Top">
-                        <Border.Effect>
-                            <DropShadowEffect BlurRadius="8"
-                                              ShadowDepth="2"
-                                              Direction="270"
-                                              Opacity="0.06" />
-                        </Border.Effect>
+                        </Border.Style>
+                        <Path x:Name="ColumnIcon" Width="16" Height="16" Stretch="Uniform" StrokeThickness="1.6"
+                              StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round">
+                            <Path.Style>
+                                <Style TargetType="Path">
+                                    <Setter Property="Stroke" Value="{DynamicResource TaskTodoAccentBrush}" />
+                                    <Setter Property="Data" Value="{StaticResource TodoCardIcon}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ColumnKind, ElementName=Root}" Value="Doing">
+                                            <Setter Property="Stroke" Value="{DynamicResource TaskDoingAccentBrush}" />
+                                            <Setter Property="Data" Value="{StaticResource DoingCardIcon}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding ColumnKind, ElementName=Root}" Value="Blocked">
+                                            <Setter Property="Stroke" Value="{DynamicResource BlockedCardAccentBrush}" />
+                                            <Setter Property="Data" Value="{StaticResource BlockedCardIcon}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding ColumnKind, ElementName=Root}" Value="Done">
+                                            <Setter Property="Stroke" Value="{DynamicResource TaskDoneAccentBrush}" />
+                                            <Setter Property="Data" Value="{StaticResource DoneCardIcon}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding ColumnKind, ElementName=Root}" Value="Notes">
+                                            <Setter Property="Stroke" Value="{DynamicResource NoteCardHoverBorderBrush}" />
+                                            <Setter Property="Data" Value="{StaticResource NotesCardIcon}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Path.Style>
+                        </Path>
                     </Border>
 
-                    <Border x:Name="ColumnDropZone"
-                            Height="42"
-                            Margin="2,12,2,0"
-                            CornerRadius="14"
-                            Background="Transparent"
-                            BorderBrush="{DynamicResource DropTargetBorderBrush}"
-                            BorderThickness="1"
-                            VerticalAlignment="Bottom"
-                            Opacity="0.18"
-                            IsHitTestVisible="False">
-                        <TextBlock Text="拖拽任务到这里"
-                                   HorizontalAlignment="Center"
-                                   VerticalAlignment="Center"
-                                   FontSize="11"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextSecondaryBrush}" />
-                    </Border>
-            </Grid>
-        </DockPanel>
+                    <TextBlock Grid.Column="1" Text="{Binding Title, ElementName=Root}"
+                               Margin="8,0" VerticalAlignment="Center"
+                               FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Grid.Column="2" Text="{Binding ElementName=CardItems, Path=Items.Count, Mode=OneWay}"
+                               VerticalAlignment="Center" FontSize="13" FontWeight="Medium"
+                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <Button Grid.Column="3" x:Name="AddButton"
+                            Click="OnAddButtonClick"
+                            Style="{StaticResource IconButtonStyle}"
+                            Width="32" Height="32" Padding="0"
+                            Foreground="{DynamicResource TextSecondaryBrush}"
+                            Visibility="{Binding IsArchiveFilter, ElementName=Root, Converter={StaticResource BooleanToVisibilityConverterEx}, ConverterParameter=Invert}"
+                            AutomationProperties.Name="{Binding Title, ElementName=Root, StringFormat=添加{0}卡片}"
+                            ToolTip="{Binding RelativeSource={RelativeSource Self}, Path=(AutomationProperties.Name)}">
+                        <Path Width="13" Height="13" Stretch="Uniform" StrokeThickness="1.4"
+                              Stroke="{Binding Foreground, ElementName=AddButton}"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M1,7 H13 M7,1 V13" />
+                    </Button>
+                </Grid>
+
+                <Grid x:Name="DropArea">
+                    <ListBox x:Name="CardItems"
+                             ItemsSource="{Binding ItemsSource, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                             ItemTemplate="{Binding ItemTemplate, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                             Background="Transparent"
+                             BorderThickness="0"
+                             Padding="0"
+                             Focusable="False"
+                             ScrollViewer.VerticalScrollBarVisibility="Auto"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             ScrollViewer.CanContentScroll="True"
+                             VirtualizingPanel.IsVirtualizing="True"
+                             VirtualizingPanel.VirtualizationMode="Recycling"
+                             VirtualizingPanel.ScrollUnit="Pixel"
+                             VirtualizingStackPanel.CleanUpVirtualizedItem="OnContainerRecycled"
+                             VirtualizingPanel.CacheLength="0.35"
+                             VirtualizingPanel.CacheLengthUnit="Page">
+                        <ListBox.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <VirtualizingStackPanel />
+                            </ItemsPanelTemplate>
+                        </ListBox.ItemsPanel>
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="{x:Type ListBoxItem}">
+                                <Setter Property="Padding" Value="0" />
+                                <Setter Property="Margin" Value="0" />
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                <Setter Property="VerticalContentAlignment" Value="Stretch" />
+                                <Setter Property="Background" Value="Transparent" />
+                                <Setter Property="BorderThickness" Value="0" />
+                                <Setter Property="Focusable" Value="False" />
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="{x:Type ListBoxItem}">
+                                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                    </ListBox>
+
+                    <Grid x:Name="ColumnEmptyState" VerticalAlignment="Top" Margin="0,15,0,0">
+                        <Grid.Style>
+                            <Style TargetType="Grid">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasItems, ElementName=CardItems}" Value="True">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding DataContext.ShowEmptyResult, RelativeSource={RelativeSource AncestorType=local:BoardView}}" Value="True">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Visibility, ElementName=DropIndicator}" Value="Visible">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Grid.Style>
+                        <Button HorizontalAlignment="Center" Click="OnAddButtonClick"
+                                Visibility="{Binding IsArchiveFilter, ElementName=Root, Converter={StaticResource BooleanToVisibilityConverterEx}, ConverterParameter=Invert}">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource IconButtonStyle}">
+                                    <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+                                    <Setter Property="FontSize" Value="13" />
+                                    <Setter Property="Content" Value="{Binding Title, ElementName=Root}" />
+                                    <Setter Property="ContentStringFormat" Value="＋ 添加{0}任务" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ColumnKind, ElementName=Root}" Value="Notes">
+                                            <Setter Property="ContentStringFormat" Value="＋ 写{0}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <TextBlock Text="此列暂无归档卡片" HorizontalAlignment="Center" FontSize="13"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   Visibility="{Binding IsArchiveFilter, ElementName=Root, Converter={StaticResource BooleanToVisibilityConverterEx}}" />
+                    </Grid>
+
+                    <Grid x:Name="DropIndicator" Visibility="Hidden" Height="8" Margin="5,0"
+                          VerticalAlignment="Top" IsHitTestVisible="False">
+                        <Grid.RenderTransform>
+                            <TranslateTransform x:Name="IndicatorOffset" />
+                        </Grid.RenderTransform>
+                        <Border Background="{Binding Stroke, ElementName=ColumnIcon}" Height="6"
+                                Margin="4,0" Opacity="0.13" CornerRadius="3" />
+                        <Border Background="{Binding Stroke, ElementName=ColumnIcon}" Height="2"
+                                Margin="4,0" CornerRadius="1" />
+                        <Ellipse Width="8" Height="8" HorizontalAlignment="Left"
+                                 Stroke="{Binding Stroke, ElementName=ColumnIcon}" StrokeThickness="2"
+                                 Fill="{DynamicResource MainContentBackgroundBrush}" />
+                        <Ellipse Width="8" Height="8" HorizontalAlignment="Right"
+                                 Stroke="{Binding Stroke, ElementName=ColumnIcon}" StrokeThickness="2"
+                                 Fill="{DynamicResource MainContentBackgroundBrush}" />
+                    </Grid>
+                </Grid>
+            </DockPanel>
+        </Grid>
     </Border>
 </UserControl>

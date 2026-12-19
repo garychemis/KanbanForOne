@@ -6,9 +6,7 @@ namespace KanbanForOne.Services;
 
 public sealed class DatabaseService
 {
-    internal const int CurrentSchemaVersion = 4;
-
-    private static readonly string[] RequiredTables = ["Tasks", "Notes", "Attachments", "ArchiveSections", "AppSettings", "WorkHourEntries"];
+    internal const int CurrentSchemaVersion = 6;
 
     private static readonly string[] CreateTableCommands =
     [
@@ -87,6 +85,18 @@ public sealed class DatabaseService
             CreatedAt TEXT NOT NULL,
             UpdatedAt TEXT NOT NULL
         )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS ReviewOpinions (
+            Id TEXT PRIMARY KEY,
+            ProjectNumber TEXT NOT NULL,
+            Discipline TEXT NOT NULL,
+            Role TEXT NOT NULL CHECK (Role IN ('校核', '审核')),
+            Content TEXT NOT NULL,
+            CreatedAt TEXT NOT NULL,
+            UpdatedAt TEXT NOT NULL,
+            DesignFileName TEXT NOT NULL DEFAULT ''
+        )
         """
     ];
 
@@ -103,7 +113,8 @@ public sealed class DatabaseService
         "CREATE INDEX IF NOT EXISTS IX_WorkHourEntries_Date ON WorkHourEntries(WorkDate)",
         "CREATE INDEX IF NOT EXISTS IX_WorkHourEntries_DateProject ON WorkHourEntries(WorkDate, ProjectNumber COLLATE NOCASE)",
         "CREATE INDEX IF NOT EXISTS IX_WorkHourEntries_DisciplineDate ON WorkHourEntries(Discipline, WorkDate)",
-        "CREATE INDEX IF NOT EXISTS IX_WorkHourEntries_ActivityDate ON WorkHourEntries(WorkActivity, WorkDate)"
+        "CREATE INDEX IF NOT EXISTS IX_WorkHourEntries_ActivityDate ON WorkHourEntries(WorkActivity, WorkDate)",
+        "CREATE INDEX IF NOT EXISTS IX_ReviewOpinions_UpdatedAt ON ReviewOpinions(UpdatedAt DESC, Id)"
     ];
 
     internal static readonly IReadOnlyDictionary<string, string[]> RequiredColumns = new Dictionary<string, string[]>
@@ -165,7 +176,8 @@ public sealed class DatabaseService
             "Remark",
             "CreatedAt",
             "UpdatedAt"
-        ]
+        ],
+        ["ReviewOpinions"] = ["Id", "ProjectNumber", "Discipline", "Role", "Content", "CreatedAt", "UpdatedAt", "DesignFileName"]
     };
 
     private readonly string? _databasePathOverride;
@@ -295,7 +307,11 @@ public sealed class DatabaseService
 
     private static async Task ApplyMigrationsAsync(SqliteConnection connection, int fromVersion)
     {
-        _ = fromVersion;
+        if (fromVersion < 6)
+        {
+            await EnsureColumnAsync(connection, "ReviewOpinions", "DesignFileName", "TEXT NOT NULL DEFAULT ''");
+        }
+
         await EnsureColumnAsync(connection, "Tasks", "StartDate", "TEXT NULL");
         await EnsureColumnAsync(connection, "Tasks", "EndDate", "TEXT NULL");
         await EnsureColumnAsync(connection, "Tasks", "IsArchived", "INTEGER NOT NULL DEFAULT 0");
@@ -387,16 +403,13 @@ public sealed class DatabaseService
 
     private static async Task ValidateCurrentSchemaAsync(SqliteConnection connection)
     {
-        foreach (var tableName in RequiredTables)
+        foreach (var (tableName, columnNames) in RequiredColumns)
         {
             if (!await TableExistsAsync(connection, tableName))
             {
                 throw new InvalidOperationException($"数据库初始化失败：缺少 {tableName} 表。");
             }
-        }
 
-        foreach (var (tableName, columnNames) in RequiredColumns)
-        {
             foreach (var columnName in columnNames)
             {
                 if (!await ColumnExistsAsync(connection, tableName, columnName))

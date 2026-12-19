@@ -1,0 +1,176 @@
+<UserControl x:Class="KanbanForOne.Controls.ReviewOpinionsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:KanbanForOne.Controls"
+             Style="{StaticResource {x:Type UserControl}}">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/KanbanForOne;component/Modules/DesignConditions/Views/DesignConditionControlStyles.xaml" />
+                <ResourceDictionary Source="/KanbanForOne;component/Controls/ReviewHistoryTemplates.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="FieldLabel" TargetType="TextBlock" BasedOn="{StaticResource ConditionFieldLabelStyle}">
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                <Setter Property="Margin" Value="0,0,0,8" />
+            </Style>
+            <Style x:Key="PanelTitle" TargetType="TextBlock" BasedOn="{StaticResource AppSectionTitleTextStyle}">
+                <Setter Property="FontSize" Value="17" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <UserControl.InputBindings>
+        <KeyBinding Gesture="Ctrl+S" Command="{Binding SaveCommand}" />
+    </UserControl.InputBindings>
+    <Grid Margin="{StaticResource PageSpacing}" IsEnabled="{Binding IsLoaded}">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="1.7*" />
+            <ColumnDefinition Width="18" />
+            <ColumnDefinition Width="*" MinWidth="344" MaxWidth="520" />
+        </Grid.ColumnDefinitions>
+        <Border Background="{DynamicResource SurfaceBrush}" Style="{StaticResource CardBorderStyle}" Padding="24">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <DockPanel Margin="0,0,0,20" Height="30">
+                    <TextBlock Text="{Binding EditorTitle}" Style="{StaticResource PanelTitle}" />
+                    <TextBlock Text="未保存" HorizontalAlignment="Right" VerticalAlignment="Center"
+                               FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
+                               Visibility="{Binding HasChanges, Converter={StaticResource BooleanToVisibilityConverterEx}}" />
+                </DockPanel>
+                <Grid Grid.Row="1" Margin="0,0,0,18">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.25*" />
+                        <ColumnDefinition Width="14" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="14" />
+                        <ColumnDefinition Width="0.75*" MinWidth="104" MaxWidth="210" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="项目号" Style="{StaticResource FieldLabel}" />
+                        <TextBox x:Name="ProjectInput" AutomationProperties.Name="项目号" CharacterCasing="Upper" Padding="5,0"
+                                 Style="{StaticResource ConditionTextBoxStyle}"
+                                 Text="{Binding ProjectNumber, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="专业" Style="{StaticResource FieldLabel}" />
+                        <ComboBox x:Name="DisciplineInput" AutomationProperties.Name="专业" IsEditable="True"
+                                  ItemsSource="{Binding Disciplines}" Style="{StaticResource ConditionComboBoxStyle}"
+                                  Text="{Binding Discipline, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                  ToolTip="选择专业或直接输入" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="4">
+                        <TextBlock Text="职责" Style="{StaticResource FieldLabel}" />
+                        <ComboBox x:Name="RoleInput" AutomationProperties.Name="职责"
+                                  ItemsSource="{Binding Roles}" Style="{StaticResource ConditionComboBoxStyle}"
+                                  SelectedItem="{Binding Role, Mode=TwoWay}" />
+                    </StackPanel>
+                    <StackPanel Grid.Row="1" Grid.ColumnSpan="5" Margin="0,18,0,0">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="设计文件名称" Style="{StaticResource FieldLabel}" />
+                            <TextBlock Text="（选填）" Style="{StaticResource FieldLabel}" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </StackPanel>
+                        <TextBox x:Name="DesignFileNameInput" AutomationProperties.Name="设计文件名称"
+                                 AutomationProperties.HelpText="选填" AcceptsReturn="False" TextWrapping="NoWrap" Padding="5,0"
+                                 Style="{StaticResource ConditionTextBoxStyle}"
+                                 Text="{Binding DesignFileName, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+                </Grid>
+                <TextBlock Grid.Row="2" Text="意见" Style="{StaticResource FieldLabel}" />
+                <TextBox x:Name="ContentInput" Grid.Row="3" AutomationProperties.Name="意见"
+                         Text="{Binding Content, UpdateSourceTrigger=PropertyChanged}"
+                         Style="{StaticResource ConditionTextBoxStyle}" Height="Auto" Padding="5,6"
+                         VerticalContentAlignment="Top" FontSize="14" AcceptsReturn="True" TextWrapping="Wrap"
+                         VerticalScrollBarVisibility="Auto" />
+                <DockPanel Grid.Row="4" Margin="0,18,0,0">
+                    <Button Content="删除" Style="{StaticResource DrawerDangerButtonStyle}" Command="{Binding DeleteCommand}"
+                            Visibility="{Binding IsEditing, Converter={StaticResource BooleanToVisibilityConverterEx}}" />
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <Button Margin="0,0,10,0" Command="{Binding NewCommand}" Height="36">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource IconButtonStyle}">
+                                    <Setter Property="Content" Value="清空" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsEditing}" Value="True">
+                                            <Setter Property="Content" Value="新建意见" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <Button x:Name="SaveButton" Content="保存意见" Style="{StaticResource PrimaryButtonStyle}"
+                                Height="36" MinWidth="108" Command="{Binding SaveCommand}"
+                                ToolTipService.ShowOnDisabled="True" ToolTip="{Binding SaveHint}" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding SaveHint}" Margin="10,0,12,0" TextAlignment="Right" TextTrimming="CharacterEllipsis"
+                               VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                </DockPanel>
+            </Grid>
+        </Border>
+
+        <Border Grid.Column="2" Style="{StaticResource CardBorderStyle}" Background="{DynamicResource SurfaceBrush}" Padding="16,24,16,12">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <DockPanel Height="30" Margin="2,0,0,14">
+                    <TextBlock Text="历史意见" Style="{StaticResource PanelTitle}" />
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
+                                Visibility="{Binding Projects, Converter={StaticResource CollectionEmptyToVisibilityConverter}, ConverterParameter=Invert}">
+                        <StackPanel.Resources>
+                            <Style TargetType="Button" BasedOn="{StaticResource IconButtonStyle}">
+                                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                                <Setter Property="Padding" Value="6,0" />
+                                <Setter Property="Height" Value="28" />
+                                <Setter Property="FontSize" Value="12" />
+                            </Style>
+                        </StackPanel.Resources>
+                        <Button x:Name="ExpandAll" Content="全部展开" Command="{Binding ExpandAllCommand}" />
+                        <Border Width="1" Height="12" Margin="2,0" Background="{DynamicResource BorderBrushSoft}" />
+                        <Button x:Name="CollapseAll" Content="全部折叠" Command="{Binding CollapseAllCommand}" />
+                    </StackPanel>
+                    <TextBlock Margin="10,0,4,0" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                               Foreground="{DynamicResource TextSecondaryBrush}">
+                        <TextBlock.Text>
+                            <MultiBinding StringFormat="{}{0} 个项目 · {1} 条">
+                                <Binding Path="Projects.Count" />
+                                <Binding Path="Opinions.Count" />
+                            </MultiBinding>
+                        </TextBlock.Text>
+                    </TextBlock>
+                </DockPanel>
+                <controls:SearchBoxControl x:Name="OpinionSearch" Grid.Row="1" Margin="0,0,0,14"
+                                           Placeholder="搜索项目号、专业、职责、文件名或意见"
+                                           Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                <TreeView x:Name="History" Grid.Row="2" AutomationProperties.Name="历史意见"
+                          ItemsSource="{Binding Projects}" ItemTemplate="{StaticResource HistoryProjectTemplate}"
+                          ItemContainerStyle="{StaticResource HistoryProject}" PreviewKeyDown="OnHistoryKeyDown"
+                          Background="Transparent" BorderThickness="0" Padding="0"
+                          FontFamily="{StaticResource AppFontFamily}" HorizontalContentAlignment="Stretch"
+                          ScrollViewer.CanContentScroll="True" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                          ScrollViewer.VerticalScrollBarVisibility="Auto"
+                          VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                          VirtualizingPanel.ScrollUnit="Pixel" />
+                <StackPanel Grid.Row="2" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,0,54"
+                            Visibility="{Binding Opinions, Converter={StaticResource CollectionEmptyToVisibilityConverter}}">
+                    <TextBlock Text="&#xE8BD;" FontFamily="{StaticResource AppIconFontFamily}" HorizontalAlignment="Center"
+                               Foreground="{DynamicResource TextSecondaryBrush}" FontSize="24" Margin="0,0,0,12" />
+                    <TextBlock Text="{Binding EmptyMessage}" Foreground="{DynamicResource TextSecondaryBrush}" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

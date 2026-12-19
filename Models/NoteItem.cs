@@ -8,6 +8,7 @@ public sealed class NoteItem : ObservableObject
 {
     private string _title = string.Empty;
     private string _content = string.Empty;
+    private NoteColor _paperColor = NoteColor.Butter;
     private DateTime _createdAt = DateTime.Now;
     private DateTime _updatedAt = DateTime.Now;
     private bool _isArchived;
@@ -51,6 +52,23 @@ public sealed class NoteItem : ObservableObject
             }
 
             _content = value;
+            Touch();
+            OnPropertyChanged();
+        }
+    }
+
+    public NoteColor PaperColor
+    {
+        get => _paperColor;
+        set
+        {
+            var color = Enum.IsDefined(value) ? value : NoteColor.Butter;
+            if (_paperColor == color)
+            {
+                return;
+            }
+
+            _paperColor = color;
             Touch();
             OnPropertyChanged();
         }

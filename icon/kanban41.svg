@@ -1,15 +1,30 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-labelledby="title description">
-  <title id="title">Kanban41 application icon</title>
-  <desc id="description">A minimal three-column kanban board with a completed card.</desc>
-  <rect x="40" y="40" width="944" height="944" rx="224" fill="#172730"/>
-
-  <rect x="152" y="184" width="184" height="560" rx="48" fill="#F7F6F1"/>
-
-  <rect x="420" y="184" width="184" height="268" rx="48" fill="#F7F6F1"/>
-  <rect x="420" y="492" width="184" height="252" rx="48" fill="#F7F6F1"/>
-
-  <rect x="688" y="184" width="184" height="180" rx="48" fill="#F7F6F1"/>
-  <rect x="688" y="404" width="184" height="340" rx="48" fill="#5C9187"/>
-  <path d="M729 574l35 36 68-77" fill="none" stroke="#F7F6F1" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-labelledby="title description">
+  <title id="title">Kanban41</title>
+  <desc id="description">Three paper columns with a turned corner and a folded check mark.</desc>
+  <defs>
+    <linearGradient id="enamel" x1="0" y1="0" x2="0.4" y2="1">
+      <stop offset="0" stop-color="#20B8FC"/>
+      <stop offset="0.42" stop-color="#0256EA"/>
+      <stop offset="1" stop-color="#04269E"/>
+    </linearGradient>
+    <linearGradient id="ice" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#B6E5FF"/>
+    </linearGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0.25" y2="1">
+      <stop offset="0" stop-color="#9EFFEA"/>
+      <stop offset="1" stop-color="#25D9C2"/>
+    </linearGradient>
+    <linearGradient id="honey" x1="0" y1="0" x2="0.25" y2="1">
+      <stop offset="0" stop-color="#FFE788"/>
+      <stop offset="1" stop-color="#FF9C32"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#enamel)" d="M8,0.5 H24 Q31.5,0.5 31.5,8 V24 Q31.5,31.5 24,31.5 H8 Q0.5,31.5 0.5,24 V8 Q0.5,0.5 8,0.5 Z"/>
+  <path fill="url(#ice)" d="M6,5 H9.5 Q11.5,5 11.5,7 V22 Q11.5,23 10.5,24 L8,26 Q7,27 6,27 Q4,27 4,25 V7 Q4,5 6,5 Z"/>
+  <path fill="#70B7F8" d="M7,26.7 Q8,26.1 8,24 Q8,23 9.3,23 Q10.8,23 11.45,22.4 Q11.3,23.3 10.5,24 L8,26 Z"/>
+  <path fill="url(#sea)" d="M15,5 H18.5 Q20.5,5 20.5,7 V14.5 Q20.5,16.5 18.5,16.5 H15 Q13,16.5 13,14.5 V7 Q13,5 15,5 Z"/>
+  <path fill="url(#honey)" d="M24,5 H26 Q28,5 28,7 V11 Q28,13 26,13 H24 Q22,13 22,11 V7 Q22,5 24,5 Z"/>
+  <path fill="#DBE9FF" d="M14,22.5 Q13,21.5 14,20.5 L15.1,19.4 Q16,18.5 17,19.5 L21,23.5 L18,26.5 Z"/>
+  <path fill="#FFFFFF" d="M16.9,25.4 L25.2,16.4 Q26.1,15.4 27.2,16.3 L28,17.1 Q29,18.1 28,19.1 L20.5,27 Q19.5,28 18.4,26.9 Z"/>
 </svg>

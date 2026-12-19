@@ -71,7 +71,7 @@
                     <Setter Property="BorderThickness" Value="1.5" />
                 </DataTrigger>
                 <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource TopNavBackgroundBrush}" />
+                    <Setter Property="Background" Value="{DynamicResource SelectedBackgroundBrush}" />
                     <Setter Property="BorderBrush" Value="{DynamicResource BrandTealBrush}" />
                     <Setter Property="BorderThickness" Value="2" />
                 </DataTrigger>
@@ -119,14 +119,14 @@
                                    Text="{Binding Title}"
                                    FontSize="11"
                                    FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                   Foreground="{DynamicResource TaskCardPrimaryBrush}"
                                    TextTrimming="CharacterEllipsis" />
                     </Grid>
                     <StackPanel x:Name="CompletedTaskContent" Style="{StaticResource CalendarCompletedTaskContentStyle}">
                         <TextBlock Text="{Binding Title}"
                                    FontSize="11"
                                    FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                   Foreground="{DynamicResource TaskCardPrimaryBrush}"
                                    TextTrimming="CharacterEllipsis" />
                         <controls:MarkdownPreviewControl Markdown="{Binding Description}"
                                                          IsPreviewExpanded="{Binding IsMouseOver, ElementName=MonthTaskCard}"
@@ -187,7 +187,7 @@
                         <Border Margin="0,5,0,0"
                                 Padding="7,3"
                                 CornerRadius="6"
-                                Background="{DynamicResource TopNavBackgroundBrush}"
+                                Background="{DynamicResource SurfaceBrush}"
                                 BorderBrush="{DynamicResource BorderBrushSoft}"
                                 BorderThickness="1"
                                 HorizontalAlignment="Left"
@@ -236,7 +236,7 @@
                                        FontSize="13"
                                        FontWeight="SemiBold"
                                        TextTrimming="CharacterEllipsis"
-                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                                       Foreground="{DynamicResource TaskCardPrimaryBrush}" />
                             <TextBlock Text="{Binding DateRangeDisplay}"
                                        Margin="0,3,0,0"
                                        FontSize="11"
@@ -251,7 +251,7 @@
                                 VerticalAlignment="Center">
                             <TextBlock Text="{Binding Status, Converter={StaticResource TaskStatusNameConverter}}"
                                        FontSize="10"
-                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                                       Foreground="{DynamicResource TaskCardSecondaryBrush}" />
                         </Border>
                     </Grid>
                     <StackPanel x:Name="CompletedTaskContent" Style="{StaticResource CalendarCompletedTaskContentStyle}">
@@ -259,7 +259,7 @@
                                        FontSize="13"
                                        FontWeight="SemiBold"
                                        TextTrimming="CharacterEllipsis"
-                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                                       Foreground="{DynamicResource TaskCardPrimaryBrush}" />
                             <controls:MarkdownPreviewControl Markdown="{Binding Description}"
                                                              IsPreviewExpanded="{Binding IsMouseOver, ElementName=DayTaskCard}"
                                                              Margin="0,7,0,0"
@@ -401,7 +401,7 @@
                             <TextBlock Text="{Binding DateRangeDisplay}"
                                        FontSize="15"
                                        FontWeight="SemiBold"
-                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                                       Foreground="{DynamicResource TaskCardPrimaryBrush}" />
                             <TextBlock Text="任务日期"
                                        Margin="0,4,0,0"
                                        FontSize="11"
@@ -413,7 +413,7 @@
                             <TextBlock Text="{Binding Title}"
                                        FontSize="14"
                                        FontWeight="SemiBold"
-                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                       Foreground="{DynamicResource TaskCardPrimaryBrush}"
                                        TextWrapping="Wrap" />
                             <controls:MarkdownPreviewControl Markdown="{Binding Description}"
                                                              Margin="0,6,0,0"
@@ -429,7 +429,7 @@
                             <TextBlock Text="{Binding Status, Converter={StaticResource TaskStatusNameConverter}}"
                                        FontSize="11"
                                        TextAlignment="Right"
-                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                                       Foreground="{DynamicResource TaskCardSecondaryBrush}" />
                             <TextBlock Text="{Binding Priority, Converter={StaticResource TaskPriorityNameConverter}, StringFormat=优先级 {0}}"
                                        Margin="0,8,0,0"
                                        FontSize="11"
@@ -441,7 +441,7 @@
                             <TextBlock Text="{Binding Title}"
                                        FontSize="14"
                                        FontWeight="SemiBold"
-                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                       Foreground="{DynamicResource TaskCardPrimaryBrush}"
                                        TextWrapping="Wrap" />
                             <controls:MarkdownPreviewControl Markdown="{Binding Description}"
                                                              IsPreviewExpanded="{Binding IsMouseOver, ElementName=ListTaskCard}"

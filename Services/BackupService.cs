@@ -66,7 +66,7 @@ public sealed class BackupService
         // 2) 恢复过程会删除 -wal 边车，不先 checkpoint 会静默丢失已提交数据。
         await _database.CheckpointAsync();
 
-        return await Task.Run(() => RestoreBackup(sourceBackupPath));
+        return await Task.Run(() => RestoreBackupCoreAsync(sourceBackupPath));
     }
 
     private static string CreateUniqueBackupPath()
@@ -127,7 +127,7 @@ public sealed class BackupService
         return attachmentCount;
     }
 
-    private static RestoreBackupResult RestoreBackup(string sourceBackupPath)
+    private static async Task<RestoreBackupResult> RestoreBackupCoreAsync(string sourceBackupPath)
     {
         var stagingRoot = Path.Combine(AppPaths.DataRoot, ".restore-staging", Guid.NewGuid().ToString("N"));
         var extractRoot = Path.Combine(stagingRoot, "extract");
@@ -147,7 +147,7 @@ public sealed class BackupService
             var restoredAttachmentRoot = Path.Combine(extractRoot, "attachments");
             var restoredWorkHourOptionsPath = Path.Combine(extractRoot, "workhour-options.json");
 
-            ValidateDatabaseFile(restoredDatabasePath);
+            await PrepareDatabaseForRestoreAsync(restoredDatabasePath);
             ValidateWorkHourOptionsFile(restoredWorkHourOptionsPath);
 
             var protectiveBackupPath = CreateUniquePreRestoreBackupPath();
@@ -350,12 +350,31 @@ public sealed class BackupService
         return normalized;
     }
 
-    private static void ValidateDatabaseFile(string databasePath)
+    internal static async Task PrepareDatabaseForRestoreAsync(string databasePath)
+    {
+        // 先验证原版本的全部表和字段，再迁移解压出的副本，避免自动建表掩盖备份损坏。
+        if (ValidateDatabaseFile(databasePath) == DatabaseService.CurrentSchemaVersion) return;
+
+        var staged = new DatabaseService(databasePath);
+        using var poolKey = staged.CreateConnection();
+        try
+        {
+            await staged.InitializeAsync();
+            await staged.CheckpointAsync();
+        }
+        finally
+        {
+            SqliteConnection.ClearPool(poolKey);
+        }
+    }
+
+    private static int ValidateDatabaseFile(string databasePath)
     {
         var builder = new SqliteConnectionStringBuilder
         {
             DataSource = databasePath,
-            Mode = SqliteOpenMode.ReadOnly
+            Mode = SqliteOpenMode.ReadOnly,
+            Pooling = false
         };
 
         using var connection = new SqliteConnection(builder.ToString());
@@ -370,43 +389,44 @@ public sealed class BackupService
             }
         }
 
-        using var command = connection.CreateCommand();
-        command.CommandText =
-            """
-            SELECT COUNT(*)
-            FROM sqlite_master
-            WHERE type = 'table'
-              AND name IN ('Tasks', 'Notes', 'Attachments', 'ArchiveSections', 'AppSettings', 'WorkHourEntries');
-            """;
-
-        var tableCount = Convert.ToInt32(command.ExecuteScalar());
-
-        if (tableCount != 6)
-        {
-            throw new InvalidDataException("备份数据库结构不完整。");
-        }
-
+        int schemaVersion;
         using (var version = connection.CreateCommand())
         {
             version.CommandText = "PRAGMA user_version";
-            if (Convert.ToInt32(version.ExecuteScalar()) != DatabaseService.CurrentSchemaVersion)
+            schemaVersion = Convert.ToInt32(version.ExecuteScalar());
+            if (schemaVersion is not (4 or 5 or DatabaseService.CurrentSchemaVersion))
             {
                 throw new InvalidDataException("核心备份数据库版本与当前应用不匹配。");
             }
         }
 
+        using var tableType = connection.CreateCommand();
+        tableType.CommandText = "SELECT type FROM sqlite_master WHERE name = $name";
+        var name = tableType.Parameters.Add("$name", SqliteType.Text);
         foreach (var (table, requiredColumns) in DatabaseService.RequiredColumns)
         {
+            name.Value = table;
+            var type = tableType.ExecuteScalar();
+            if (schemaVersion == 4 && table == "ReviewOpinions" && type is null) continue;
+            if (type is not "table")
+            {
+                throw new InvalidDataException($"核心备份数据库缺少 {table} 表。");
+            }
+
             using var columns = connection.CreateCommand();
             columns.CommandText = $"PRAGMA table_info(\"{table}\")";
             using var reader = columns.ExecuteReader();
             var actual = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             while (reader.Read()) actual.Add(reader.GetString(1));
-            if (requiredColumns.Any(column => !actual.Contains(column)))
+            // V5 已有意见表，V6 才追加可选的设计文件名称。
+            if (requiredColumns.Any(column => !actual.Contains(column) &&
+                    !(schemaVersion < 6 && table == "ReviewOpinions" && column == "DesignFileName")))
             {
                 throw new InvalidDataException($"核心备份数据库的 {table} 表字段不完整。");
             }
         }
+
+        return schemaVersion;
     }
 
     private static void ValidateWorkHourOptionsFile(string path)

@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
@@ -11,6 +13,7 @@ using KanbanForOne.Controls;
 using KanbanForOne.Models;
 using KanbanForOne.Modules.DesignConditions.Models;
 using KanbanForOne.ViewModels;
+using IconPath = System.Windows.Shapes.Path;
 using TaskStatus = KanbanForOne.Models.TaskStatus;
 
 namespace KanbanForOne.Tests;
@@ -31,23 +34,41 @@ internal static class CardHoverAssertions
             var task = new TaskItem { Title = "完成任务标题", Description = Details, Status = TaskStatus.Done, IsArchived = compact };
             var taskCard = new TaskCardControl { DataContext = task, IsCompact = compact };
             VerifyHoverHeight(taskCard, taskCard);
+            VerifyCardColors(taskCard, task);
             VerifyEmptyContent(taskCard, () => task.Description = "  \r\n\t ");
 
             var note = new NoteItem { Title = "备忘标题", Content = Details, IsArchived = compact };
             var noteCard = new NoteCardControl { DataContext = note, IsCompact = compact };
             VerifyHoverHeight(noteCard, noteCard);
+            Assert.Equal(note.Title, AutomationProperties.GetName(noteCard));
+            Assert.Equal("备忘录", AutomationProperties.GetHelpText(noteCard));
+            AssertColor("NoteCardBackgroundBrush", ((Border)noteCard.FindName("CardBorder")).Background);
+            AssertColor("NoteCardTextPrimaryBrush", FindAll<TextBlock>(noteCard).Single(t => t.Text == note.Title).Foreground);
             VerifyEmptyContent(noteCard, () => note.Content = string.Empty);
 
             object? opened = null;
             taskCard.OpenCommand = new RelayCommand(parameter => opened = parameter);
+            SetMouseOver(taskCard, true);
+            taskCard.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+            {
+                RoutedEvent = UIElement.MouseLeftButtonUpEvent
+            });
+            Assert.Null(opened);
+            taskCard.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+            {
+                RoutedEvent = UIElement.PreviewMouseLeftButtonDownEvent
+            });
             taskCard.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
             {
                 RoutedEvent = UIElement.MouseLeftButtonUpEvent
             });
             Assert.IsType<CardOpenPayload>(opened);
+            SetMouseOver(taskCard, false);
         }
 
         VerifyActiveTaskCards();
+        VerifyTaskCardLayout();
+        VerifyMetadataChanges();
         VerifyCalendarCards();
         VerifyCalendarMonthLayout();
         VerifyDoneDecoration();
@@ -67,6 +88,11 @@ internal static class CardHoverAssertions
         Assert.True(card.DesiredSize.Height > collapsedHeight + 5, "悬停应增加卡片高度");
         Assert.InRange(preview.ActualHeight, 1, preview.PreviewLineHeight * 4 + 0.1);
         var text = Find<TextBlock>(preview)!;
+        if (card is TaskCardControl or NoteCardControl)
+        {
+            Assert.Equal(72, preview.ActualHeight, precision: 2);
+            Assert.Contains("第四行详情", new TextRange(text.ContentStart, text.ContentEnd).Text);
+        }
         Assert.DoesNotContain("第五行不应出现", new TextRange(text.ContentStart, text.ContentEnd).Text);
 
         SetHover(hoverTarget, false, card);
@@ -102,7 +128,9 @@ internal static class CardHoverAssertions
             task.Status = TaskStatus.Done;
             Layout(card);
             VerifyHoverHeight(card, card);
-            Assert.DoesNotContain("优先级 高", VisibleText(card));
+            VerifyCardColors(card, task);
+            foreach (var name in new[] { "PriorityLabel", "AttachmentLabel", "DateLabel", "TagMetadata" })
+                Assert.False(HasVisibleAncestors((DependencyObject)card.FindName(name)), $"完成状态仍显示 {name}");
             SetHover(card, true, card);
             task.Status = status;
             Layout(card);
@@ -129,13 +157,15 @@ internal static class CardHoverAssertions
     private static void VerifyActiveTaskContent(TaskCardControl card, TaskItem task, bool compact)
     {
         Layout(card);
+        VerifyCardColors(card, task);
         var text = VisibleText(card);
         Assert.Contains(task.Title, text);
-        Assert.Contains("优先级 高", text);
-        Assert.Contains("附件 1", text);
+        VerifyLabel(card, "PriorityLabel", "高", "优先级 高", "TaskCardPrimaryBrush");
+        VerifyLabel(card, "AttachmentLabel", "1", "附件 1", "TaskCardSecondaryBrush");
         if (compact)
         {
             Assert.Empty(VisiblePreviews(card));
+            Assert.False(HasVisibleAncestors((TextBlock)card.FindName("DateLabel")));
             Assert.DoesNotContain(task.DateRangeDisplay, text);
             Assert.DoesNotContain("回归标签", text);
             Assert.DoesNotContain("超期", text);
@@ -143,12 +173,134 @@ internal static class CardHoverAssertions
         else
         {
             var preview = Assert.Single(VisiblePreviews(card));
-            Assert.InRange(preview.ActualHeight, 1, 36.1);
+            Assert.Equal(36, preview.ActualHeight, precision: 2);
             Assert.Contains("第一行详情", text);
-            Assert.Contains(task.DateRangeDisplay, text);
+            Assert.Contains("第二行详情", text);
+            var end = task.EndDate!.Value;
+            var includeYear = end.Year != DateTime.Today.Year || end.Year != task.StartDate!.Value.Year;
+            var stamp = end.ToString(includeYear ? "yyyy/MM/dd" : "MM/dd", CultureInfo.InvariantCulture);
+            VerifyLabel(card, "DateLabel", $"{stamp} 超期", task.DateRangeDisplay, "DangerBrush");
+            Assert.Equal(1, text.Split("超期").Length - 1);
             Assert.Contains("回归标签", text);
-            Assert.Contains("超期", text);
+            var tag = FindAll<TextBlock>(card).Single(t => t.Text == "回归标签");
+            AssertColor($"Task{task.Status}TagBackgroundBrush", ((Border)VisualTreeHelper.GetParent(tag)).Background);
+            AssertColor(task.Status == TaskStatus.Blocked ? "BlockedCardTextBrush" : $"Task{task.Status}AccentBrush", tag.Foreground);
         }
+    }
+
+    private static void VerifyCardColors(TaskCardControl card, TaskItem task)
+    {
+        Assert.Equal(task.Title, AutomationProperties.GetName(card));
+        Assert.Equal(task.Status switch
+        {
+            TaskStatus.Todo => "待办", TaskStatus.Doing => "进行中", TaskStatus.Blocked => "卡住", _ => "完成"
+        }, AutomationProperties.GetHelpText(card));
+        var border = (Border)card.FindName("CardBorder");
+        var title = FindAll<TextBlock>(card).Single(t => t.Text == task.Title && HasVisibleAncestors(t));
+        AssertColor(task.Status == TaskStatus.Blocked ? "BlockedCardBackgroundBrush" : $"Task{task.Status}BackgroundBrush", border.Background);
+        AssertColor(task.Status == TaskStatus.Done ? "TaskDoneAccentBrush" : $"Task{task.Status}TitleBrush", title.Foreground);
+        if (!card.IsMouseOver) AssertColor($"Task{task.Status}BorderBrush", border.BorderBrush);
+    }
+
+    private static void VerifyLabel(TaskCardControl card, string name, string text, string fullName, string color)
+    {
+        var label = Assert.IsType<TextBlock>(card.FindName(name));
+        Assert.True(HasVisibleAncestors(label) && label.ActualWidth > 0 && label.ActualHeight > 0, name);
+        Assert.Equal(text, label.Text);
+        Assert.Equal(fullName, AutomationProperties.GetName(label));
+        var group = (FrameworkElement)VisualTreeHelper.GetParent(label);
+        Assert.Equal(fullName, group.ToolTip);
+        var icon = Assert.Single(FindAll<IconPath>(group), HasVisibleAncestors);
+        AssertColor(color, label.Foreground);
+        AssertColor(color, icon.Stroke);
+    }
+
+    private static void AssertColor(string resource, Brush actual) =>
+        Assert.Equal(((SolidColorBrush)Application.Current.FindResource(resource)).Color, Assert.IsType<SolidColorBrush>(actual).Color);
+
+    private static void VerifyTaskCardLayout()
+    {
+        var task = CreateTask(TaskStatus.Todo);
+        task.Title = "更新 A-016 管道仪表流程图与设备材料表";
+        task.StartDate = new DateTime(DateTime.Today.Year - 1, 12, 29);
+        task.EndDate = new DateTime(DateTime.Today.Year, 1, 3);
+        for (int i = 1; i <= 12; i++) task.Attachments.Add(new AttachmentItem { OriginalFileName = $"{i}.dwg" });
+        var card = new TaskCardControl { DataContext = task };
+        FrameworkElement Part(string name) => (FrameworkElement)card.FindName(name);
+        Rect Bounds(string name) => Part(name).TransformToAncestor(card).TransformBounds(new Rect(Part(name).RenderSize));
+        var tab = (IconPath)Part("TabInk");
+        double prior = 0;
+        foreach (var (status, priority) in new[]
+                 { (TaskStatus.Todo, TaskPriority.Low), (TaskStatus.Doing, TaskPriority.Medium), (TaskStatus.Blocked, TaskPriority.High) })
+        {
+            task.Status = status;
+            task.Priority = priority;
+            Layout(card, 196);
+            Assert.True(HasVisibleAncestors(tab) && !HasVisibleAncestors(Part("DoneSeal")));
+            AssertColor($"Task{status}TabBrush", tab.Fill);
+            var face = (Border)Part("CardBorder");
+            var side = (Border)Part("PaperSide");
+            AssertColor(status == TaskStatus.Blocked ? "BlockedCardBackgroundBrush" : $"Task{status}BackgroundBrush", face.Background);
+            AssertColor($"Task{status}BorderBrush", side.Background);
+            Assert.Same(side.Background, ((Border)Part("CardFoot")).BorderBrush);
+            Assert.Equal(face.CornerRadius, side.CornerRadius);
+            Assert.Equal(new Vector(1, 2), Bounds("PaperSide").TopLeft - Bounds("CardBorder").TopLeft);
+            Assert.False(Part("PaperEdge").IsHitTestVisible);
+            Assert.All(FindAll<Border>(card), layer =>
+            {
+                Assert.Null(layer.Effect);
+                Assert.False(layer.Background is GradientBrush || layer.BorderBrush is GradientBrush);
+            });
+            Assert.True(tab.Opacity > prior);
+            prior = tab.Opacity;
+            Assert.True(Bounds("TaskTitle").Right < Bounds("PriorityMetadata").Left);
+            Assert.True(Bounds("DateMetadata").Right < Bounds("AttachmentLabel").Left);
+            Assert.True(Bounds("CardBorder").Contains(Bounds("AttachmentLabel")));
+        }
+        task.StartDate = task.EndDate = null;
+        task.Attachments.Clear();
+        Layout(card, 196);
+        Assert.False(HasVisibleAncestors(Part("CardFoot")));
+        task.Status = TaskStatus.Done;
+        Layout(card, 196);
+        Assert.True(HasVisibleAncestors(Part("DoneSeal")) && !HasVisibleAncestors(tab));
+        AssertColor("TaskDoneAccentBrush", ((Border)Part("DoneSeal")).Background);
+        AssertColor("TaskDoneBorderBrush", ((Border)Part("PaperSide")).Background);
+        Assert.All(FindAll<System.Windows.Shapes.Shape>(card), shape =>
+            Assert.False(shape.Fill is GradientBrush || shape.Stroke is GradientBrush));
+        Assert.True(Bounds("DoneSeal").Right < Bounds("TaskTitle").Left);
+        card.IsCompact = true;
+        Layout(card, 196);
+        Assert.True(Bounds("TaskTitle").Right < Bounds("InlineRestoreButton").Left);
+    }
+
+    private static void VerifyMetadataChanges()
+    {
+        var task = CreateTask(TaskStatus.Doing);
+        var card = new TaskCardControl { DataContext = task };
+        Layout(card);
+        task.EndDate = DateTime.Today;
+        task.Tags.Add("计划");
+        task.Tags.Add("第三项");
+        task.Attachments.Clear();
+        task.Priority = TaskPriority.Low;
+        Layout(card, 196);
+        VerifyLabel(card, "DateLabel", "今天截止", task.DateRangeDisplay, "TaskCardSecondaryBrush");
+        VerifyLabel(card, "PriorityLabel", "低", "优先级 低", "TaskCardSecondaryBrush");
+        Assert.False(HasVisibleAncestors((TextBlock)card.FindName("AttachmentLabel")));
+        var tags = (ItemsControl)card.FindName("TagMetadata");
+        Assert.Equal(task.TagsDisplay, AutomationProperties.GetName(tags));
+        Assert.Equal(task.TagsDisplay, tags.ToolTip);
+        Assert.Equal(new[] { "回归标签", "计划", "+1" }, FindAll<TextBlock>(tags).Where(HasVisibleAncestors).Select(t => t.Text));
+
+        task.StartDate = new DateTime(DateTime.Today.Year + 1, 1, 1);
+        task.EndDate = task.StartDate.Value.AddDays(-1);
+        Layout(card, 196);
+        var range = FormattableString.Invariant($"{task.EndDate:yyyy/MM/dd}–{task.StartDate:yyyy/MM/dd}");
+        VerifyLabel(card, "DateLabel", range, task.DateRangeDisplay, "TaskCardSecondaryBrush");
+        task.StartDate = task.EndDate = null;
+        Layout(card, 196);
+        Assert.False(HasVisibleAncestors((TextBlock)card.FindName("DateLabel")));
     }
 
     private static void VerifyHoverDoesNotResize(FrameworkElement card)
@@ -331,7 +483,7 @@ internal static class CardHoverAssertions
         Layout(root);
     }
 
-    private static void SetMouseOver(UIElement element, bool value)
+    internal static void SetMouseOver(UIElement element, bool value)
     {
         // WPF's input manager updates both the dependency property (used by XAML)
         // and its fast CLR getter cache (used by panels); mirror both for detached trees.
@@ -342,6 +494,10 @@ internal static class CardHoverAssertions
     private static void Layout(FrameworkElement element, double width = 300)
     {
         // Resolve the namescopes and template bindings of detached preview trees.
+        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Loaded);
+        element.Measure(new Size(width, double.PositiveInfinity));
+        // ContentPresenter creates the archive/sticker template during the first measure.
+        // Its RelativeSource bindings need a dispatcher turn before inspecting layout.
         Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Loaded);
         element.Measure(new Size(width, double.PositiveInfinity));
         element.Arrange(new Rect(0, 0, width, element.DesiredSize.Height));

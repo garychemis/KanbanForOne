@@ -52,6 +52,7 @@ namespace KanbanForOne
             services.AddSingleton<AttachmentRepository>();
             services.AddSingleton<ArchiveSectionRepository>();
             services.AddSingleton<WorkHourRepository>();
+            services.AddSingleton<ReviewOpinionRepository>();
             services.AddSingleton<DesignConditionAttachmentRepository>();
             services.AddSingleton<DesignConditionRepository>();
             services.AddSingleton<IDesignConditionRepository>(sp => sp.GetRequiredService<DesignConditionRepository>());
@@ -63,6 +64,7 @@ namespace KanbanForOne
 
             // 页面 ViewModel
             services.AddSingleton<WorkHourOptionsViewModel>();
+            services.AddSingleton<ReviewOpinionsViewModel>();
             services.AddSingleton<DesignConditionViewModel>();
             services.AddSingleton<DesignConditionCalendarSectionViewModel>();
             services.AddSingleton<BoardViewModel>();

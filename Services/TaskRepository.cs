@@ -136,6 +136,45 @@ public sealed class TaskRepository
         }
     }
 
+    internal async Task SaveMoveAsync(TaskItem? changedStatus, IEnumerable<TaskItem> reordered)
+    {
+        await using var connection = _database.CreateConnection();
+        await connection.OpenAsync();
+        await using var transaction = connection.BeginTransaction();
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        var id = command.Parameters.Add("$id", SqliteType.Text);
+        var order = command.Parameters.Add("$order", SqliteType.Integer);
+
+        async Task UpdateAsync(TaskItem item)
+        {
+            id.Value = item.Id.ToString();
+            order.Value = item.SortOrder;
+            if (await command.ExecuteNonQueryAsync() != 1)
+                throw new InvalidOperationException("待移动的任务已删除或归档");
+        }
+
+        if (changedStatus is not null)
+        {
+            command.CommandText = """
+                UPDATE Tasks SET Status = $status, UpdatedAt = $updatedAt, CompletedAt = $completedAt,
+                    SortOrder = $order WHERE Id = $id AND IsArchived = 0
+                """;
+            command.Parameters.AddWithValue("$status", changedStatus.Status.ToString());
+            command.Parameters.AddWithValue("$updatedAt", SqliteMapper.DbDate(changedStatus.UpdatedAt));
+            command.Parameters.AddWithValue("$completedAt", SqliteMapper.DbNullableDate(changedStatus.CompletedAt));
+            await UpdateAsync(changedStatus);
+        }
+
+        // 复用参数化语句，只写实际让位的卡片，避免重写正文和序列化标签。
+        command.CommandText = "UPDATE Tasks SET SortOrder = $order WHERE Id = $id AND IsArchived = 0";
+        foreach (var item in reordered)
+        {
+            if (item != changedStatus) await UpdateAsync(item);
+        }
+        await transaction.CommitAsync();
+    }
+
     public async Task DeleteAsync(Guid id)
     {
         await using var connection = _database.CreateConnection();

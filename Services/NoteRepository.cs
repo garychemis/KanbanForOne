@@ -6,6 +6,13 @@ namespace KanbanForOne.Services;
 public sealed class NoteRepository
 {
     private readonly DatabaseService _database;
+    private const string ColorKeyPrefix = "NoteColor:";
+    private const string DeleteColorSql = "DELETE FROM AppSettings WHERE Key = $colorKey;";
+    private const string UpsertColorSql =
+        """
+        INSERT INTO AppSettings (Key, Value) VALUES ($colorKey, $color)
+        ON CONFLICT(Key) DO UPDATE SET Value = excluded.Value WHERE Value <> excluded.Value;
+        """;
     private const string UpsertCommandText =
         """
         INSERT INTO Notes (
@@ -22,7 +29,7 @@ public sealed class NoteRepository
             IsArchived = excluded.IsArchived,
             ArchiveSectionId = excluded.ArchiveSectionId,
             ArchivedAt = excluded.ArchivedAt,
-            SortOrder = excluded.SortOrder
+            SortOrder = excluded.SortOrder;
         """;
 
     public NoteRepository(DatabaseService database)
@@ -66,11 +73,14 @@ public sealed class NoteRepository
             : $"WHERE {whereClause}";
         command.CommandText =
             """
-            SELECT Id, Title, Content, TagsJson, CreatedAt, UpdatedAt, IsArchived, ArchiveSectionId, ArchivedAt, SortOrder
+            SELECT Id, Title, Content, TagsJson, CreatedAt, UpdatedAt, IsArchived, ArchiveSectionId, ArchivedAt, SortOrder,
+                   color.Value AS PaperColor
             FROM Notes
+            LEFT JOIN AppSettings AS color ON color.Key = $colorPrefix || Notes.Id
             {0}
             ORDER BY SortOrder, CreatedAt
             """.Replace("{0}", whereSql, StringComparison.Ordinal);
+        command.Parameters.AddWithValue("$colorPrefix", ColorKeyPrefix);
         configureCommand?.Invoke(command);
 
         await using var reader = await command.ExecuteReaderAsync();
@@ -82,17 +92,7 @@ public sealed class NoteRepository
         return notes;
     }
 
-    public async Task UpsertAsync(NoteItem note)
-    {
-        await using var connection = _database.CreateConnection();
-        await connection.OpenAsync();
-
-        await using var command = connection.CreateCommand();
-        command.CommandText = UpsertCommandText;
-        AddParameters(command, note);
-
-        await command.ExecuteNonQueryAsync();
-    }
+    public Task UpsertAsync(NoteItem note) => UpsertRangeAsync([note]);
 
     public async Task UpsertRangeAsync(IEnumerable<NoteItem> notes)
     {
@@ -113,7 +113,8 @@ public sealed class NoteRepository
             {
                 await using var command = connection.CreateCommand();
                 command.Transaction = transaction;
-                command.CommandText = UpsertCommandText;
+                // 纸色与便签同一事务保存。默认色不占用设置项，旧备忘无须迁移。
+                command.CommandText = UpsertCommandText + (note.PaperColor == NoteColor.Butter ? DeleteColorSql : UpsertColorSql);
                 AddParameters(command, note);
                 await command.ExecuteNonQueryAsync();
             }
@@ -131,12 +132,16 @@ public sealed class NoteRepository
     {
         await using var connection = _database.CreateConnection();
         await connection.OpenAsync();
+        await using var transaction = connection.BeginTransaction();
 
         await using var command = connection.CreateCommand();
-        command.CommandText = "DELETE FROM Notes WHERE Id = $id";
+        command.Transaction = transaction;
+        command.CommandText = "DELETE FROM Notes WHERE Id = $id;" + DeleteColorSql;
         command.Parameters.AddWithValue("$id", id.ToString());
+        command.Parameters.AddWithValue("$colorKey", ColorKeyPrefix + id);
 
         await command.ExecuteNonQueryAsync();
+        await transaction.CommitAsync();
     }
 
     private static void AddParameters(SqliteCommand command, NoteItem note)
@@ -151,6 +156,11 @@ public sealed class NoteRepository
         command.Parameters.AddWithValue("$archiveSectionId", note.ArchiveSectionId?.ToString() ?? (object)DBNull.Value);
         command.Parameters.AddWithValue("$archivedAt", SqliteMapper.DbNullableDate(note.ArchivedAt));
         command.Parameters.AddWithValue("$sortOrder", note.SortOrder);
+        command.Parameters.AddWithValue("$colorKey", ColorKeyPrefix + note.Id);
+        if (note.PaperColor != NoteColor.Butter)
+        {
+            command.Parameters.AddWithValue("$color", note.PaperColor.ToString());
+        }
     }
 
     private static NoteItem ReadNote(SqliteDataReader reader)
@@ -164,7 +174,8 @@ public sealed class NoteRepository
             IsArchived = reader.GetInt32(6) == 1,
             ArchiveSectionId = ReadNullableGuid(reader, 7),
             ArchivedAt = SqliteMapper.ReadNullableDate(reader, 8),
-            SortOrder = reader.GetInt32(9)
+            SortOrder = reader.GetInt32(9),
+            PaperColor = ReadColor(reader, 10)
         };
 
         foreach (var tag in SqliteMapper.TagsFromJson(reader.GetString(3)))
@@ -174,6 +185,14 @@ public sealed class NoteRepository
 
         note.UpdatedAt = SqliteMapper.ReadDate(reader, 5);
         return note;
+    }
+
+    private static NoteColor ReadColor(SqliteDataReader reader, int ordinal)
+    {
+        var name = reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);
+        return Enum.TryParse<NoteColor>(name, out var color) && Enum.GetName(color) == name
+            ? color
+            : NoteColor.Butter;
     }
 
     private static Guid? ReadNullableGuid(SqliteDataReader reader, int ordinal)

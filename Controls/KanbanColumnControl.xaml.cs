@@ -1,5 +1,4 @@
 using System.Collections;
-using System.Collections.Specialized;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -12,12 +11,15 @@ namespace KanbanForOne.Controls;
 
 public partial class KanbanColumnControl : UserControl
 {
+    // 对齐 TaskCardControl 常规外边距。上下留白不同，卡体中线与容器中线相差 2 DIP。
+    private const double CardTopInset = 4;
+    private const double CardBottomInset = 8;
+    private const double HalfCardSpacing = (CardTopInset + CardBottomInset) / 2;
+    private const double CardCenterOffset = (CardTopInset - CardBottomInset) / 2;
+    private readonly List<DropBounds> _visibleCards = [];
+    private readonly Dictionary<ListBoxItem, TranslateTransform> _shifts = [];
     private int _lastDropIndex = -1;
-    private double _lastSortReferenceY = double.NaN;
-    private readonly List<Rect> _dropContainerBounds = [];
-    private int _dropBoundsCount = -1;
-    private UIElement? _dropBoundsRelativeTo;
-    private INotifyCollectionChanged? _itemsSourceNotifications;
+    private double _lastReferenceY;
 
     public static readonly DependencyProperty TitleProperty = DependencyProperty.Register(
         nameof(Title),
@@ -35,7 +37,7 @@ public partial class KanbanColumnControl : UserControl
         nameof(ItemsSource),
         typeof(IEnumerable),
         typeof(KanbanColumnControl),
-        new PropertyMetadata(null, OnItemsSourceChanged));
+        new PropertyMetadata(null));
 
     public static readonly DependencyProperty ItemTemplateProperty = DependencyProperty.Register(
         nameof(ItemTemplate),
@@ -76,10 +78,10 @@ public partial class KanbanColumnControl : UserControl
     public KanbanColumnControl()
     {
         InitializeComponent();
-        Loaded += (_, _) => UpdateEmptyState();
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
-        AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, _) => InvalidateDropBounds()));
+        CardItems.ItemContainerGenerator.ItemsChanged += (_, _) => ResetDragState();
+        CardItems.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler(OnScrollChanged));
     }
 
     public string Title
@@ -136,42 +138,6 @@ public partial class KanbanColumnControl : UserControl
         set => SetValue(DropCommandProperty, value);
     }
 
-    private static void OnItemsSourceChanged(DependencyObject dependencyObject, DependencyPropertyChangedEventArgs e)
-    {
-        var control = (KanbanColumnControl)dependencyObject;
-
-        if (control._itemsSourceNotifications is not null)
-        {
-            control._itemsSourceNotifications.CollectionChanged -= control.OnItemsSourceCollectionChanged;
-        }
-
-        control._itemsSourceNotifications = e.NewValue as INotifyCollectionChanged;
-
-        if (control._itemsSourceNotifications is not null)
-        {
-            control._itemsSourceNotifications.CollectionChanged += control.OnItemsSourceCollectionChanged;
-        }
-
-        control.InvalidateDropBounds();
-        control.ScheduleEmptyStateUpdate();
-    }
-
-    private void OnItemsSourceCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
-    {
-        InvalidateDropBounds();
-        ScheduleEmptyStateUpdate();
-    }
-
-    private void ScheduleEmptyStateUpdate()
-    {
-        if (!IsLoaded)
-        {
-            return;
-        }
-
-        Dispatcher.BeginInvoke((Action)UpdateEmptyState, DispatcherPriority.Loaded);
-    }
-
     private void OnDragEnter(object sender, DragEventArgs e)
     {
         UpdateDragState(e);
@@ -186,7 +152,7 @@ public partial class KanbanColumnControl : UserControl
     {
         if (!IsPointerInsideColumn(e))
         {
-            ResetDragState();
+            ResetDragState(easeBack: true);
         }
     }
 
@@ -207,22 +173,106 @@ public partial class KanbanColumnControl : UserControl
     {
         var card = GetDraggedCard(e);
 
-        if (card is null)
+        if (card is null || !AcceptsCard(card))
         {
             ResetDragState();
             return;
         }
 
-        var targetIndex = _lastDropIndex >= 0 ? _lastDropIndex : GetDropIndex(e);
-        var payload = new CardDropPayload(card, ColumnKind, targetIndex);
-
-        if (DropCommand?.CanExecute(payload) == true)
-        {
-            DropCommand.Execute(payload);
-        }
-
+        var (targetIndex, _) = GetDropGap(GetSortReferenceY(e, DropArea));
         ResetDragState();
         e.Handled = true;
+
+        // 目标是移除源卡前的间隙。相邻的两个间隙都表示原位放下。
+        if (targetIndex < 0 || IsOriginalGap(card, targetIndex))
+        {
+            return;
+        }
+
+        CommitDrop(new CardDropPayload(card, ColumnKind, targetIndex));
+    }
+
+    internal void CommitDrop(CardDropPayload payload)
+    {
+        if (DropCommand?.CanExecute(payload) != true)
+        {
+            return;
+        }
+
+        if (payload.Item is not TaskItem task || !SystemParameters.ClientAreaAnimation)
+        {
+            DropCommand.Execute(payload);
+            return;
+        }
+
+        // Only the source and destination can reflow. Keep visible rows for one layout pass.
+        var generator = CardItems.ItemContainerGenerator;
+        var before = generator.ContainerFromItem(task) is ListBoxItem container
+            ? generator.IndexFromContainer(container) : -1;
+        var neighbors = new List<(ListBoxItem Row, TaskItem Item, double Top)>();
+        SnapshotRows(task, neighbors);
+        if (before < 0 && Parent is Panel board)
+        {
+            var source = board.Children.OfType<KanbanColumnControl>()
+                .FirstOrDefault(lane => lane != this && lane.ColumnKind != KanbanColumnKind.Notes &&
+                    lane.CardItems.ItemContainerGenerator.ContainerFromItem(task) is not null);
+            source?.SnapshotRows(task, neighbors);
+        }
+        DropCommand.Execute(payload);
+
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (!IsVisible || IsArchiveFilter) return;
+            foreach (var (row, item, top) in neighbors)
+            {
+                if (!row.IsVisible || !ReferenceEquals(row.Content, item)) continue;
+                var delta = top - VisualTreeHelper.GetOffset(row).Y;
+                if (Math.Abs(delta) >= 1)
+                    FindDescendant<TaskCardControl>(row)?.SlideFrom(delta);
+            }
+            PlayLanding(task, before);
+        }, DispatcherPriority.Input);
+    }
+
+    private void SnapshotRows(TaskItem moving, List<(ListBoxItem, TaskItem, double)> rows)
+    {
+        foreach (var (row, _) in VisibleRows())
+        {
+            if (row.Content is TaskItem item && item != moving)
+                rows.Add((row, item, VisualTreeHelper.GetOffset(row).Y));
+        }
+    }
+
+    // Use layout positions so that the temporary render offsets never affect hit testing.
+    private IEnumerable<(ListBoxItem Row, double Top)> VisibleRows()
+    {
+        if (FindDescendant<VirtualizingStackPanel>(CardItems) is not { } panel) yield break;
+        var origin = panel.TranslatePoint(new Point(), DropArea).Y;
+        var count = VisualTreeHelper.GetChildrenCount(panel);
+        for (int i = 0; i < count; i++)
+        {
+            if (VisualTreeHelper.GetChild(panel, i) is not ListBoxItem row || row.ActualHeight <= 0) continue;
+            var top = origin + VisualTreeHelper.GetOffset(row).Y;
+            if (top < DropArea.ActualHeight && top + row.ActualHeight > 0)
+                yield return (row, top);
+        }
+    }
+
+    private bool IsOriginalGap(object card, int index) =>
+        (index > 0 && ReferenceEquals(CardItems.Items[index - 1], card)) ||
+        (index < CardItems.Items.Count && ReferenceEquals(CardItems.Items[index], card));
+
+    private void PlayLanding(TaskItem task, int previousIndex)
+    {
+        var generator = CardItems.ItemContainerGenerator;
+        if (IsVisible && !IsArchiveFilter &&
+            generator.ContainerFromItem(task) is ListBoxItem container &&
+            generator.IndexFromContainer(container) != previousIndex &&
+            FindDescendant<TaskCardControl>(container) is { IsCompact: false } card &&
+            ReferenceEquals(card.DataContext, task))
+        {
+            card.PlayLanding();
+        }
     }
 
     private void OnAddButtonClick(object sender, RoutedEventArgs e)
@@ -270,37 +320,22 @@ public partial class KanbanColumnControl : UserControl
             : Size.Empty;
     }
 
+    private bool AcceptsCard(object? card) => !IsArchiveFilter && (ColumnKind == KanbanColumnKind.Notes
+        ? card is NoteItem { IsArchived: false }
+        : card is TaskItem { IsArchived: false });
+
     private void UpdateDragState(DragEventArgs e)
     {
-        var card = GetDraggedCard(e);
-
-        if (card is null)
-        {
-            e.Effects = DragDropEffects.None;
-            ResetDragState();
-            e.Handled = true;
-            return;
-        }
-
-        var isAllowed = (card is TaskItem && ColumnKind != KanbanColumnKind.Notes)
-            || (card is NoteItem && ColumnKind == KanbanColumnKind.Notes);
-
+        var isAllowed = AcceptsCard(GetDraggedCard(e));
         e.Effects = isAllowed ? DragDropEffects.Move : DragDropEffects.None;
 
         if (isAllowed)
         {
-            ColumnBorder.BorderBrush = (Brush)FindResource("BrandTealBrush");
-            ColumnBorder.Background = (Brush)FindResource("SelectedBackgroundBrush");
-            ColumnDropZone.Background = (Brush)FindResource("SelectedBackgroundBrush");
-            ColumnDropZone.BorderBrush = (Brush)FindResource("BrandTealBrush");
-            ColumnDropZone.Opacity = 1;
-            ShowDropIndicator(e);
+            ShowDropIndicator(GetSortReferenceY(e, DropArea));
         }
         else
         {
-            ColumnBorder.BorderBrush = (Brush)FindResource("DangerBorderBrush");
-            ColumnBorder.Background = (Brush)FindResource("DangerTintBrush");
-            DropIndicator.Visibility = Visibility.Collapsed;
+            ResetDragState();
         }
 
         e.Handled = true;
@@ -321,76 +356,132 @@ public partial class KanbanColumnControl : UserControl
         return null;
     }
 
-    private void ResetDragState()
+    private void ResetDragState(bool easeBack = false)
     {
-        ColumnBorder.BorderBrush = (Brush)FindResource("BorderBrushSoft");
-        ColumnBorder.Background = IsArchiveFilter
-            ? (Brush)FindResource("ArchiveColumnBackgroundBrush")
-            : (Brush)FindResource("ColumnBackgroundBrush");
-        ColumnDropZone.Background = Brushes.Transparent;
-        ColumnDropZone.BorderBrush = (Brush)FindResource("BorderBrushSoft");
-        ColumnDropZone.Opacity = IsMouseOver ? 0.48 : 0.18;
-        DropIndicator.Visibility = Visibility.Collapsed;
-        DropIndicator.BeginAnimation(MarginProperty, null);
-        DropIndicator.Margin = new Thickness(6, 2, 6, 0);
-        _lastDropIndex = -1;
-        _lastSortReferenceY = double.NaN;
-        InvalidateDropBounds();
+        if (_lastDropIndex >= 0)
+        {
+            DropIndicator.Visibility = Visibility.Hidden;
+            IndicatorOffset.BeginAnimation(TranslateTransform.YProperty, null);
+            _lastDropIndex = -1;
+        }
+
+        if (easeBack && SystemParameters.ClientAreaAnimation)
+        {
+            // 离开列时柔和复位；拖动结束或容器被回收时再清除变换。
+            foreach (var transform in _shifts.Values)
+            {
+                Slide(transform, 0);
+            }
+            _visibleCards.Clear();
+        }
+        else
+        {
+            InvalidateDropBounds();
+        }
     }
 
-    private void OnColumnMouseEnter(object sender, MouseEventArgs e)
+    internal void ShowDropIndicator(double referenceY)
     {
-        if (DropIndicator.Visibility == Visibility.Visible)
+        if (IsArchiveFilter)
+        {
+            ResetDragState();
+            return;
+        }
+
+        _lastReferenceY = referenceY;
+        var geometryChanged = CardItems.HasItems && _visibleCards.Count == 0;
+        var (index, center) = GetDropGap(referenceY);
+        if (index < 0)
+        {
+            ResetDragState();
+            return;
+        }
+
+        if (index == _lastDropIndex && !geometryChanged)
         {
             return;
         }
 
-        ColumnDropZone.Opacity = 0.48;
+        var makeRoom = _visibleCards.Count > 0 && SystemParameters.ClientAreaAnimation &&
+            ColumnKind != KanbanColumnKind.Notes;
+        if (!makeRoom && _visibleCards.Count > 0 && index == _visibleCards[0].Index)
+        {
+            center = _visibleCards[0].Top + CardTopInset;
+        }
+
+        var radius = DropIndicator.Height / 2;
+        var top = Math.Clamp(center - radius, 0, Math.Max(0, DropArea.ActualHeight - DropIndicator.Height));
+        Slide(IndicatorOffset, top, _lastDropIndex >= 0 && !geometryChanged);
+        DropIndicator.Visibility = Visibility.Visible;
+        _lastDropIndex = index;
+
+        if (makeRoom)
+        {
+            MakeRoom(index);
+        }
     }
 
-    private void OnColumnMouseLeave(object sender, MouseEventArgs e)
+    private void MakeRoom(int index)
     {
-        if (DropIndicator.Visibility == Visibility.Visible)
+        var generator = CardItems.ItemContainerGenerator;
+        // 第一张卡的上方没有留白，避免把它移出视口。
+        var first = _visibleCards[0].Index;
+        var above = index - 1 > first ? generator.ContainerFromIndex(index - 1) as ListBoxItem : null;
+        var below = index <= _visibleCards[^1].Index ? generator.ContainerFromIndex(index) as ListBoxItem : null;
+        foreach (var (item, transform) in _shifts)
+        {
+            if (item != above && item != below)
+            {
+                Slide(transform, 0);
+            }
+        }
+
+        if (above is not null)
+        {
+            Shift(above, -3);
+        }
+        if (below is not null)
+        {
+            Shift(below, index == first ? CardBottomInset : 3);
+        }
+    }
+
+    private void Shift(ListBoxItem item, double y)
+    {
+        if (!_shifts.TryGetValue(item, out var transform))
+        {
+            transform = new TranslateTransform();
+            item.RenderTransform = transform;
+            _shifts.Add(item, transform);
+        }
+
+        Slide(transform, y);
+    }
+
+    private static void Slide(TranslateTransform transform, double to, bool animate = true)
+    {
+        if (!animate || !SystemParameters.ClientAreaAnimation)
+        {
+            if (transform.HasAnimatedProperties)
+            {
+                transform.BeginAnimation(TranslateTransform.YProperty, null);
+            }
+            transform.Y = to;
+            return;
+        }
+
+        if ((double)transform.GetAnimationBaseValue(TranslateTransform.YProperty) == to)
         {
             return;
         }
 
-        ColumnDropZone.Opacity = 0.18;
-    }
-
-    private void ShowDropIndicator(DragEventArgs e)
-    {
-        var dropIndex = GetDropIndex(e);
-
-        if (DropIndicator.Visibility == Visibility.Visible && dropIndex == _lastDropIndex)
+        var from = transform.Y;
+        transform.Y = to;
+        transform.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(from, to, TimeSpan.FromMilliseconds(105))
         {
-            return;
-        }
-
-        _lastDropIndex = dropIndex;
-        MoveDropIndicator(GetDropIndicatorTop(dropIndex));
-    }
-
-    private void MoveDropIndicator(double top)
-    {
-        var targetMargin = new Thickness(6, Math.Max(2, top), 6, 0);
-
-        if (DropIndicator.Visibility != Visibility.Visible)
-        {
-            DropIndicator.BeginAnimation(MarginProperty, null);
-            DropIndicator.Margin = targetMargin;
-            DropIndicator.Visibility = Visibility.Visible;
-            return;
-        }
-
-        var animation = new ThicknessAnimation
-        {
-            To = targetMargin,
-            Duration = TimeSpan.FromMilliseconds(80),
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-        };
-
-        DropIndicator.BeginAnimation(MarginProperty, animation, HandoffBehavior.SnapshotAndReplace);
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            FillBehavior = FillBehavior.Stop
+        });
     }
 
     private bool IsPointerInsideColumn(DragEventArgs e)
@@ -411,57 +502,12 @@ public partial class KanbanColumnControl : UserControl
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         CardDragDropSession.Ended -= OnCardDragEnded;
+        ResetDragState();
     }
 
     private void OnCardDragEnded(object? sender, EventArgs e)
     {
         ResetDragState();
-    }
-
-    private int GetDropIndex(DragEventArgs e)
-    {
-        var count = CardItems.Items.Count;
-
-        if (count == 0)
-        {
-            return 0;
-        }
-
-        var relativeTo = GetDropIndicatorHost();
-        EnsureDropBounds(relativeTo);
-        var referenceY = GetSortReferenceY(e, relativeTo);
-        var referenceDelta = double.IsNaN(_lastSortReferenceY) ? 0 : referenceY - _lastSortReferenceY;
-        var isMovingDown = referenceDelta > 0.5;
-        var isMovingUp = referenceDelta < -0.5;
-        _lastSortReferenceY = referenceY;
-
-        for (var index = 0; index < count; index++)
-        {
-            if (!TryGetCachedContainerBounds(index, out var bounds))
-            {
-                continue;
-            }
-
-            var centerY = bounds.Top + bounds.Height / 2;
-            var earlySwitchBias = Math.Min(22, bounds.Height * 0.18);
-            var threshold = centerY;
-
-            if (isMovingDown)
-            {
-                threshold -= earlySwitchBias;
-            }
-            else if (isMovingUp)
-            {
-                threshold += earlySwitchBias;
-            }
-
-            if (referenceY < threshold)
-            {
-                return index;
-            }
-        }
-
-        return count;
     }
 
     private double GetSortReferenceY(DragEventArgs e, UIElement relativeTo)
@@ -483,110 +529,110 @@ public partial class KanbanColumnControl : UserControl
             : null;
     }
 
-    private double GetDropIndicatorTop(int dropIndex)
+    private void OnScrollChanged(object sender, ScrollChangedEventArgs e)
     {
-        var count = CardItems.Items.Count;
-
-        if (count == 0)
+        if (_lastDropIndex >= 0)
         {
-            return 4;
+            // 像素滚动只更新几何，仍在视口内的同一张卡不重启动画。
+            _visibleCards.Clear();
+            ShowDropIndicator(_lastReferenceY);
         }
-
-        var relativeTo = GetDropIndicatorHost();
-        EnsureDropBounds(relativeTo);
-
-        if (dropIndex <= 0 && TryGetCachedContainerBounds(0, out var firstBounds))
-        {
-            return firstBounds.Top - 2;
-        }
-
-        if (dropIndex >= count && TryGetCachedContainerBounds(count - 1, out var lastBounds))
-        {
-            return lastBounds.Bottom - 4;
-        }
-
-        if (TryGetCachedContainerBounds(dropIndex - 1, out var previousBounds) &&
-            TryGetCachedContainerBounds(dropIndex, out var nextBounds))
-        {
-            var gapCenter = (previousBounds.Bottom + nextBounds.Top) / 2;
-            return gapCenter - 2;
-        }
-
-        return 2;
     }
 
-    private UIElement GetDropIndicatorHost()
+    private void OnContainerRecycled(object sender, CleanUpVirtualizedItemEventArgs e)
     {
-        return DropIndicator.Parent as UIElement ?? CardItems;
-    }
-
-    private void EnsureDropBounds(UIElement relativeTo)
-    {
-        var count = CardItems.Items.Count;
-
-        if (_dropBoundsRelativeTo == relativeTo && _dropBoundsCount == count)
+        if (e.UIElement is ListBoxItem item && _shifts.Remove(item))
         {
-            return;
+            item.ClearValue(RenderTransformProperty);
         }
-
-        _dropContainerBounds.Clear();
-        _dropBoundsRelativeTo = relativeTo;
-        _dropBoundsCount = count;
-
-        for (var index = 0; index < count; index++)
-        {
-            _dropContainerBounds.Add(TryGetContainerBounds(index, relativeTo, out var bounds)
-                ? bounds
-                : Rect.Empty);
-        }
+        _visibleCards.Clear();
     }
 
     private void InvalidateDropBounds()
     {
-        _dropBoundsCount = -1;
-        _dropBoundsRelativeTo = null;
-        _dropContainerBounds.Clear();
+        foreach (var item in _shifts.Keys)
+        {
+            item.ClearValue(RenderTransformProperty);
+        }
+        _shifts.Clear();
+        _visibleCards.Clear();
     }
 
-    private bool TryGetCachedContainerBounds(int index, out Rect bounds)
+    private (int Index, double Center) GetDropGap(double referenceY)
     {
-        bounds = Rect.Empty;
-
-        if (index < 0 || index >= _dropContainerBounds.Count)
+        if (CardItems.Items.Count == 0)
         {
-            return false;
+            return (0, HalfCardSpacing);
         }
 
-        bounds = _dropContainerBounds[index];
-        return bounds.Height > 0;
+        if (_visibleCards.Count == 0)
+        {
+            foreach (var (row, top) in VisibleRows())
+            {
+                var index = CardItems.ItemContainerGenerator.IndexFromContainer(row);
+                if (index >= 0)
+                    _visibleCards.Add(new DropBounds(index, top, top + row.ActualHeight));
+            }
+            _visibleCards.Sort(static (a, b) => a.Index.CompareTo(b.Index));
+        }
+
+        return FindDropGap(_visibleCards, referenceY, _lastDropIndex);
     }
 
-    private bool TryGetContainerBounds(int index, UIElement relativeTo, out Rect bounds)
-    {
-        bounds = Rect.Empty;
+    internal readonly record struct DropBounds(int Index, double Top, double Bottom);
 
-        if (index < 0 ||
-            index >= CardItems.Items.Count ||
-            CardItems.ItemContainerGenerator.ContainerFromIndex(index) is not FrameworkElement container ||
-            container.ActualHeight <= 0)
+    internal static (int Index, double Center) FindDropGap(IReadOnlyList<DropBounds> cards, double y, int previous)
+    {
+        if (cards.Count == 0)
         {
-            return false;
+            return (-1, 0);
         }
 
-        var origin = container.TranslatePoint(new Point(0, 0), relativeTo);
-        bounds = new Rect(origin, new Size(container.ActualWidth, container.ActualHeight));
-        return true;
+        // 穿过卡片中线后保留 4 DIP 缓冲，鼠标静止或微小回移时不会来回换位。
+        var lo = 0;
+        var hi = cards.Count;
+        while (lo < hi)
+        {
+            var mid = lo + (hi - lo) / 2;
+            var card = cards[mid];
+            var threshold = (card.Top + card.Bottom) / 2 + CardCenterOffset;
+            if (previous >= 0)
+            {
+                threshold += previous <= card.Index ? 4 : -4;
+            }
+
+            if (y < threshold)
+            {
+                hi = mid;
+            }
+            else
+            {
+                lo = mid + 1;
+            }
+        }
+
+        // 末张可见卡之后仍可能有未实现的项，不能直接返回整列长度。
+        return lo == cards.Count
+            ? (cards[^1].Index + 1, cards[^1].Bottom + CardCenterOffset)
+            : (cards[lo].Index, cards[lo].Top + (lo == 0 ? HalfCardSpacing : CardCenterOffset));
     }
 
-    private void UpdateEmptyState()
+    private static T? FindDescendant<T>(DependencyObject root) where T : Visual
     {
-        if (!IsLoaded)
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < count; i++)
         {
-            return;
-        }
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T match)
+            {
+                return match;
+            }
 
-        ColumnEmptyState.Visibility = CardItems.Items.Count == 0
-            ? Visibility.Visible
-            : Visibility.Collapsed;
+            if (FindDescendant<T>(child) is { } nested)
+            {
+                return nested;
+            }
+        }
+        return null;
     }
 }

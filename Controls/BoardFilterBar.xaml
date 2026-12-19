@@ -1,0 +1,94 @@
+<UserControl x:Class="KanbanForOne.Controls.BoardFilterBar"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:KanbanForOne.Controls"
+             xmlns:models="clr-namespace:KanbanForOne.Models"
+             Style="{StaticResource {x:Type UserControl}}">
+    <UserControl.Resources>
+        <Style x:Key="QuickFilter" TargetType="Button" BasedOn="{StaticResource IconButtonStyle}">
+            <Setter Property="Command" Value="{Binding ChangeFilterCommand}" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Margin" Value="0,0,2,0" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Style.Triggers>
+                <DataTrigger Value="True">
+                    <DataTrigger.Binding>
+                        <MultiBinding Converter="{StaticResource FilterSelectedBackgroundConverter}" ConverterParameter="IsSelected">
+                            <Binding Path="CurrentFilter" />
+                            <Binding Path="CommandParameter" RelativeSource="{RelativeSource Self}" />
+                        </MultiBinding>
+                    </DataTrigger.Binding>
+                    <Setter Property="Background" Value="{DynamicResource FilterSelectedBrush}" />
+                    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                    <Setter Property="FontWeight" Value="SemiBold" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+    <Border Background="{DynamicResource ToolbarBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushSoft}"
+            BorderThickness="0,0,0,1" Padding="20,0" Height="56">
+        <DockPanel VerticalAlignment="Center">
+            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="0,0,10,0"
+                        Visibility="{Binding IsBoardViewVisible, Converter={StaticResource BooleanToVisibilityConverterEx}}">
+                <Button Content="全部任务" CommandParameter="Board" Style="{StaticResource QuickFilter}" />
+                <Button Content="今日任务" CommandParameter="Today" Style="{StaticResource QuickFilter}" />
+                <Button Content="高优先级" CommandParameter="High" Style="{StaticResource QuickFilter}" />
+                <Button CommandParameter="Overdue" Style="{StaticResource QuickFilter}" AutomationProperties.Name="超期未完成">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="超期未完成" />
+                        <TextBlock Text="{Binding Board.OverdueCount}" Foreground="{DynamicResource DangerBrush}" Margin="5,0,0,0">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Board.OverdueCount}" Value="0">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </StackPanel>
+                </Button>
+                <Button Content="有附件" CommandParameter="WithAttachments" Style="{StaticResource QuickFilter}" />
+                <Rectangle Width="1" Height="18" Fill="{DynamicResource BorderBrushSoft}" Margin="6,0" />
+                <Button CommandParameter="Archived" Style="{StaticResource QuickFilter}" AutomationProperties.Name="归档">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock FontFamily="{StaticResource AppIconFontFamily}" Text="&#xE7B8;" Margin="0,0,6,0" VerticalAlignment="Center" />
+                        <TextBlock Text="归档" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
+                        Visibility="{Binding IsBoardViewVisible, Converter={StaticResource BooleanToVisibilityConverterEx}}">
+                <controls:DateRangeFilterControl Margin="10,0,0,0" Height="36"
+                    StartDate="{Binding DateFilterStart, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                    EndDate="{Binding DateFilterEnd, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                    HasFilter="{Binding HasDateFilter}" ClearCommand="{Binding ClearDateFilterCommand}" />
+                <Button x:Name="CreateTask" Style="{StaticResource PrimaryButtonStyle}" Height="36" Margin="10,0,0,0"
+                        Content="＋  新建任务" AutomationProperties.Name="新建任务" FontWeight="SemiBold"
+                        Command="{Binding Board.CreateTaskCommand}" CommandParameter="{x:Static models:KanbanColumnKind.Todo}"
+                        Visibility="{Binding IsArchiveFilter, Converter={StaticResource BooleanToVisibilityConverterEx}, ConverterParameter=Invert}" />
+            </StackPanel>
+            <Grid x:Name="SearchSlot">
+                <controls:SearchBoxControl MaxWidth="290" MinWidth="150" Height="36"
+                                           Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}">
+                    <controls:SearchBoxControl.Style>
+                        <Style TargetType="controls:SearchBoxControl" BasedOn="{StaticResource {x:Type UserControl}}">
+                            <Setter Property="HorizontalAlignment" Value="Right" />
+                            <Setter Property="Width" Value="{Binding ActualWidth, ElementName=SearchSlot}" />
+                            <Setter Property="Placeholder" Value="搜索任务、标签或附件" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsCalendarViewVisible}" Value="True">
+                                    <Setter Property="HorizontalAlignment" Value="Left" />
+                                    <Setter Property="Width" Value="282" />
+                                    <Setter Property="Placeholder" Value="搜索未完成任务" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </controls:SearchBoxControl.Style>
+                </controls:SearchBoxControl>
+            </Grid>
+        </DockPanel>
+    </Border>
+</UserControl>

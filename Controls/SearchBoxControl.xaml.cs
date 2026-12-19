@@ -5,6 +5,15 @@ namespace KanbanForOne.Controls;
 
 public partial class SearchBoxControl : UserControl
 {
+    public static readonly DependencyProperty PlaceholderProperty = DependencyProperty.Register(
+        nameof(Placeholder), typeof(string), typeof(SearchBoxControl), new PropertyMetadata("搜索任务"));
+
+    public string Placeholder
+    {
+        get => (string)GetValue(PlaceholderProperty);
+        set => SetValue(PlaceholderProperty, value);
+    }
+
     public static readonly DependencyProperty TextProperty = DependencyProperty.Register(
         nameof(Text),
         typeof(string),
@@ -24,6 +33,6 @@ public partial class SearchBoxControl : UserControl
 
     private void OnClearClick(object sender, RoutedEventArgs e)
     {
-        Text = string.Empty;
+        SetCurrentValue(TextProperty, string.Empty);
     }
 }

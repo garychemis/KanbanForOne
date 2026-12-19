@@ -76,6 +76,7 @@ public sealed class DesignConditionEditorViewModel : ObservableObject
     public string ArchiveKindDisplay => IsReceived ? "接受条件" : "提出条件";
     public string EditorTitle => $"{(Source is null ? "新增" : "编辑")}{ArchiveKindDisplay}";
     public string DateLabel => IsReceived ? "接受日期" : "提出日期";
+    public string ReceiverLabel => IsReceived ? "条件提出人" : "接收人";
     public string EditorDescription => IsReceived
         ? "记录接受的设计条件、提出日期与接受日期，并归档图纸及附件。"
         : "记录提出的设计条件、专业流向，并归档图纸及附件。";
@@ -168,7 +169,7 @@ public sealed class DesignConditionEditorViewModel : ObservableObject
         if (project.Length == 0) return Fail("请输入项目。", out entry);
         if (string.IsNullOrWhiteSpace(IssuingDiscipline)) return Fail("请输入提出专业。", out entry);
         if (string.IsNullOrWhiteSpace(ReceivingDiscipline)) return Fail("请输入接收专业。", out entry);
-        if (string.IsNullOrWhiteSpace(Receiver)) return Fail("请输入接收人。", out entry);
+        if (string.IsNullOrWhiteSpace(Receiver)) return Fail($"请输入{ReceiverLabel}。", out entry);
         if (IssuedDate is null) return Fail("请选择提出日期。", out entry);
         if (IsReceived && ReceivedDate is null) return Fail("请选择接受日期。", out entry);
         if (string.IsNullOrWhiteSpace(ConditionName)) return Fail("请输入条件名称。", out entry);

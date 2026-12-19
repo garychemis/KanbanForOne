@@ -4,7 +4,7 @@ using KanbanForOne.Services;
 namespace KanbanForOne.ViewModels;
 
 /// <summary>
-/// 关于页：应用身份、联系信息、其他作品和版本日志。
+/// 关于页展示应用信息、联系邮箱和版本日志。
 /// </summary>
 public sealed class AboutViewModel
 {
@@ -22,8 +22,6 @@ public sealed class AboutViewModel
         ?? string.Empty;
 
     public string ContactEmail => "pipingcalculator@163.com";
-
-    public string PortfolioUrl => "https://pipingcalculator.site";
 
     public IReadOnlyList<ReleaseNoteEntry> ReleaseNotes => ReleaseNotesService.FromAssembly(AppAssembly);
 }

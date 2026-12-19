@@ -5,6 +5,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Data;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using KanbanForOne.Controls;
 using KanbanForOne.Models;
 using KanbanForOne.ViewModels;
@@ -54,7 +55,6 @@ public sealed class UiSmokeTests
         string? dataDir = null;
         try
         {
-            PrepareTrayIcon();
             // 清理测试输出目录下的数据，保证每次测试从干净数据库启动
             // 防御：确认目标路径位于测试输出目录内，避免误删仓库数据
             var baseDir = Path.GetFullPath(AppContext.BaseDirectory);
@@ -106,7 +106,11 @@ public sealed class UiSmokeTests
             VerifyCalendarChipRefresh(vm, calendarView);
             VerifyDesignConditionPageAndCalendar(vm, designConditionView, calendarView);
             VerifyConditionRowActivation(vm, designConditionView);
+            VerifyReviewOpinions(window, vm);
             VerifyUnifiedBackupRoundTrip();
+            VerifyReviewTree(window, vm);
+            VerifySchemePicker(window, vm);
+            CardMotionAssertions.Verify(window, vm, DoEvents, SavePreview);
             VerifyWorkspaceLayout(window, vm, notifications);
             VerifyEditors(window, vm);
             SaveCardPalettePreview();
@@ -154,7 +158,7 @@ public sealed class UiSmokeTests
         {
             window.Width = width;
             window.Height = width == 1100 ? 720 : 900;
-            foreach (var page in new[] { "Board", "Calendar", "WorkHourSummary", "DesignConditions", "Archived", "Backup", "Settings", "About" })
+            foreach (var page in new[] { "Board", "Notes", "Calendar", "WorkHourSummary", "DesignConditions", "ReviewOpinions", "Archived", "Backup", "Settings", "About" })
             {
                 vm.ChangeFilterCommand.Execute(page);
                 notifications.Notify("界面验证通知");
@@ -167,6 +171,23 @@ public sealed class UiSmokeTests
                 var bounds = close.TransformToAncestor(window).TransformBounds(new Rect(close.RenderSize));
                 Assert.True(bounds.Right <= window.ActualWidth && bounds.Left >= 0,
                     $"{page}: close button is outside the window at {width}px");
+                if (page == "ReviewOpinions")
+                {
+                    var view = FindVisualChild<ReviewOpinionsView>(window)!;
+                    var save = (Button)view.FindName("SaveButton");
+                    Assert.True(save.TransformToAncestor(window).TransformBounds(new Rect(save.RenderSize)).Bottom <= window.ActualHeight);
+                    Assert.True(((TextBox)view.FindName("ContentInput")).ActualHeight > 180);
+                    Assert.True(IsVisibleText(view, "P-2026-018"));
+                }
+                if (page == "About" && width == 1100)
+                {
+                    var about = FindVisualChild<AboutView>(window)!;
+                    var email = Assert.Single(FindVisualChildren<TextBlock>(about)
+                        .SelectMany(text => text.Inlines.OfType<System.Windows.Documents.Hyperlink>()));
+                    Assert.Equal("mailto:pipingcalculator@163.com", email.NavigateUri.OriginalString);
+                    Assert.True(IsVisibleText(about, "联系邮箱"));
+                    Assert.False(IsVisibleText(about, "其他作品"));
+                }
                 if (page == "Board")
                 {
                     var column = FindVisualChild<KanbanColumnControl>(window)!;
@@ -178,11 +199,23 @@ public sealed class UiSmokeTests
                     if (width == 1100)
                     {
                         var scroll = (ScrollViewer)board.FindName("BoardScrollViewer");
+                        Assert.Equal(0, scroll.ScrollableWidth);
+                        var lanes = FindVisualChildren<KanbanColumnControl>(board).Where(l => l.IsVisible).ToList();
+                        Assert.Equal(4, lanes.Count);
+                        Assert.All(lanes, lane =>
+                        {
+                            var rect = lane.TransformToAncestor(window).TransformBounds(new Rect(lane.RenderSize));
+                            Assert.True(lane.IsVisible && rect.Left >= 0 && rect.Right <= window.ActualWidth);
+                        });
+                        board.Width = 950;
+                        window.UpdateLayout();
                         scroll.ScrollToRightEnd();
                         DoEvents();
-                        Assert.True(scroll.HorizontalOffset > 0, "Narrow windows must allow access to all five columns");
+                        Assert.True(scroll.HorizontalOffset > 0);
+                        Assert.True(lanes[^1].TransformToAncestor(board).TransformBounds(new Rect(lanes[^1].RenderSize)).Right <= board.ActualWidth);
+                        board.ClearValue(FrameworkElement.WidthProperty);
                         scroll.ScrollToLeftEnd();
-                        DoEvents();
+                        window.UpdateLayout();
                     }
                 }
                 if (page == "Calendar" && width == 1100)
@@ -202,18 +235,294 @@ public sealed class UiSmokeTests
     {
         var directory = Environment.GetEnvironmentVariable("KANBAN_UI_PREVIEW_DIR");
         if (string.IsNullOrWhiteSpace(directory)) return;
+        WritePreview(directory, name, RenderPreview(element));
+    }
+
+    private static RenderTargetBitmap RenderPreview(FrameworkElement element)
+    {
         // Callers wait for their actual ready state (including animated details).
         // A fixed delay can capture an empty shell while still letting tests pass.
         DoEvents();
         element.UpdateLayout();
-        Directory.CreateDirectory(directory);
-        var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(
+        var bitmap = new RenderTargetBitmap(
             (int)element.ActualWidth, (int)element.ActualHeight, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(element);
-        var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
-        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+        return bitmap;
+    }
+
+    private static void WritePreview(string directory, string name, BitmapSource bitmap)
+    {
+        Directory.CreateDirectory(directory);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var output = File.Create(Path.Combine(directory, _previewPrefix + name + ".png"));
         encoder.Save(output);
+    }
+
+    private static void VerifySchemePicker(MainWindow window, MainWindowViewModel vm)
+    {
+        vm.ChangeFilterCommand.Execute("Settings");
+        DoEvents();
+        var settings = FindVisualChild<SettingsView>(window)!;
+        var picker = (ListBox)settings.FindName("SchemePicker");
+        var service = vm.Settings.Theme;
+        Assert.Equal(6, picker.Items.Count);
+        Assert.Equal(ColorScheme.Workflow, picker.SelectedValue);
+        var action = (SolidColorBrush)window.FindResource("PrimaryButtonBrush");
+        var card = (SolidColorBrush)window.FindResource("TaskDoingBackgroundBrush");
+        string[] faceKeys = ["TaskTodoBackgroundBrush", "TaskDoingBackgroundBrush", "BlockedCardBackgroundBrush", "TaskDoneBackgroundBrush"];
+        Color[] CardColors() => faceKeys.Select(key => ((SolidColorBrush)window.FindResource(key)).Color).ToArray();
+        var frame = (Border)window.FindName("WindowFrame");
+        var outline = (Border)window.FindName("WindowOutline");
+        var nav = FindVisualChild<TopNavControl>(window)!;
+        var titleBar = FindVisualChild<Border>(Assert.IsType<StackPanel>(nav.Content))!;
+        var toolbar = Assert.IsType<Border>(FindVisualChild<BoardFilterBar>(nav)!.Content);
+        Assert.False(outline.IsHitTestVisible);
+        Assert.Equal(new Thickness(1), outline.BorderThickness);
+        Assert.Equal(frame.CornerRadius, outline.CornerRadius);
+        foreach (var theme in new[] { AppTheme.Light, AppTheme.Dark })
+        {
+            service.SetTheme(theme, persist: false);
+            var workflow = CardColors();
+            var variants = new HashSet<(Color, Color)>();
+            foreach (var scheme in service.Schemes.Reverse())
+            {
+                picker.SetCurrentValue(Selector.SelectedValueProperty, scheme.Id);
+                DoEvents();
+                Assert.Equal(scheme.Id, service.CurrentScheme);
+                Assert.Equal(theme, service.CurrentTheme);
+                Assert.Same(window.FindResource("AppBackgroundBrush"), frame.Background);
+                Assert.Same(window.FindResource("WindowOutlineBrush"), outline.BorderBrush);
+                Assert.Same(window.FindResource("TopNavBackgroundBrush"), titleBar.Background);
+                Assert.Same(window.FindResource("ToolbarBackgroundBrush"), toolbar.Background);
+                Assert.Same(card, window.FindResource("TaskDoingBackgroundBrush"));
+                Assert.Equal(workflow, CardColors());
+                Assert.True(variants.Add((((SolidColorBrush)titleBar.Background).Color, action.Color)));
+                Assert.True(((ListBoxItem)picker.ItemContainerGenerator.ContainerFromItem(scheme)).IsSelected);
+            }
+        }
+        service.SetTheme(AppTheme.Light);
+        vm.ChangeFilterCommand.Execute("Today");
+        DoEvents();
+        Assert.Equal("Board", vm.ActivePage);
+        Assert.False(vm.Board.IncludeNotes);
+        var boardTab = FindButtons(nav).First(b => Equals(b.CommandParameter, "Board"));
+        Assert.Same(window.FindResource("TopNavActiveBrush"), boardTab.Foreground);
+        Assert.Same(window.FindResource("TopNavTextBrush"), FindButtons(nav).Single(b => Equals(b.CommandParameter, "Calendar")).Foreground);
+        vm.ChangeFilterCommand.Execute("WithAttachments");
+        Assert.False(vm.Board.IncludeNotes);
+        VerifyNotesWall(window, vm);
+        vm.ChangeFilterCommand.Execute("Board");
+        DoEvents();
+        SaveWorkflowPreviews(window, vm);
+    }
+
+    private static void VerifyNotesWall(MainWindow window, MainWindowViewModel vm)
+    {
+        vm.ChangeFilterCommand.Execute("Notes");
+        DoEvents();
+        var wall = FindVisualChild<NotesView>(window)!;
+        Assert.True(wall.IsVisible && vm.Board.IncludeNotes);
+        Assert.False(vm.IsBoardViewVisible || vm.IsWorkspaceFilterVisible);
+        Assert.Equal("Notes", vm.ActivePage);
+        var tabs = FindButtons(FindVisualChild<TopNavControl>(window)!).ToList();
+        var boardIndex = tabs.FindIndex(b => Equals(b.CommandParameter, "Board"));
+        Assert.Equal("Notes", tabs[boardIndex + 1].CommandParameter);
+        Assert.Same(window.FindResource("TopNavActiveBrush"), tabs[boardIndex + 1].Foreground);
+        vm.Board.Notes.Clear();
+        DoEvents();
+        Assert.True(((Button)wall.FindName("FirstNoteButton")).IsVisible);
+        SavePreview(window, "Notes-wall-empty");
+        var popup = FindVisualChild<SpotlightCardControl>(window)!;
+        var detail = (Grid)popup.FindName("NoteDetailContent");
+        var shell = (Border)popup.FindName("NoteShell");
+        ((Button)wall.FindName("FirstNoteButton")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        WaitUntil(() => vm.Board.IsNoteSpotlightEditing && detail.IsVisible && detail.Opacity >= 0.999);
+        Assert.Same(window.FindResource("NoteCardBackgroundBrush"), shell.Background);
+        var picker = (ListBox)popup.FindName("PaperPicker");
+        Assert.True(picker.IsVisible);
+        Assert.Equal(10, picker.Items.Count);
+        foreach (var color in Enum.GetValues<NoteColor>())
+        {
+            picker.SetCurrentValue(Selector.SelectedValueProperty, color);
+            DoEvents();
+            Assert.Equal(color, vm.Board.NoteColorDraft);
+            Assert.Equal(NoteColor.Butter, vm.Board.FocusedNote!.PaperColor);
+            Assert.Same(window.FindResource(Converters.NoteColorBrushConverter.Key(color, null)), shell.Background);
+        }
+        picker.SetCurrentValue(Selector.SelectedValueProperty, NoteColor.Sky);
+        ((TextBox)popup.FindName("NoteTitleEditor")).SetCurrentValue(TextBox.TextProperty, "试验便签");
+        vm.Board.NoteContentDraft = "独立内容检索";
+        vm.Board.NoteTagsDraft = "设备";
+        SavePreview(window, "Note-colors-editor");
+        vm.Board.SaveNoteCommand.Execute(null);
+        WaitUntil(() => vm.Board.IsNoteSpotlightPreviewing);
+        Assert.Equal("试验便签", vm.Board.FocusedNote!.Title);
+        Assert.Equal(NoteColor.Sky, vm.Board.FocusedNote.PaperColor);
+        var close = FindButtons(detail).Single(b => System.Windows.Automation.AutomationProperties.GetName(b) == "收起备忘录");
+        close.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        WaitUntil(() => !vm.Board.IsSpotlightOpen);
+        vm.Board.NoteSearchText = "独立内容检索";
+        DoEvents();
+        var firstCard = Assert.Single(FindVisualChildren<NoteCardControl>(wall));
+        Assert.True(firstCard.IsSticker);
+        var colors = firstCard.ContextMenu!;
+        colors.PlacementTarget = firstCard;
+        colors.Placement = PlacementMode.Bottom;
+        colors.IsOpen = true;
+        WaitUntil(() => colors.IsVisible && colors.Items.Count == 10);
+        DoEvents();
+        colors.UpdateLayout();
+        SavePreview(colors, "Notes-color-menu");
+        Assert.True(IsVisibleText(colors, "晴空蓝"), string.Join(",", FindVisualChildren<TextBlock>(colors).Select(t => t.Text)));
+        Assert.Equal("晴空蓝", colors.Items.Cast<MenuItem>().Single(item => item.IsChecked).Header);
+        colors.Items.Cast<MenuItem>().Single(item => Equals(item.Header, "薄荷绿"))
+            .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        colors.IsOpen = false;
+        WaitUntil(() => FindVisualChild<StickerPaper>(firstCard)?.PaperColor == NoteColor.Mint);
+        firstCard.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+        {
+            RoutedEvent = UIElement.MouseLeftButtonUpEvent
+        });
+        WaitUntil(() => vm.Board.IsNoteSpotlightPreviewing && detail.Opacity >= 0.999 && detail.IsVisible);
+        Assert.True(IsVisibleText(detail, "试验便签"));
+        Assert.Same(window.FindResource("PaperMintBrush"), shell.Background);
+        close.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        WaitUntil(() => !vm.Board.IsSpotlightOpen);
+        vm.Board.NoteSearchText = "不存在的便签";
+        DoEvents();
+        Assert.True(IsVisibleText(wall, "没有匹配的备忘录"));
+        vm.Board.NoteSearchText = string.Empty;
+        vm.Board.Notes.Clear();
+        var items = new (string Title, string Content, string Tag)[]
+        {
+            ("周一会签", "带上泵房剖面、会签单。\n重点核对管架标高和检修通道。", "设计评审"),
+            ("常用图幅换算", "A0 = 2 张 A1\nA2 = 0.5 张 A1\nA3 = 0.25 张 A1", "速查"),
+            ("出图前再看一眼", "- 图号和版次\n- 北向、比例和图签\n- 设备表位号", "出图"),
+            ("管口方位", "等设备专业返回厂家终版图，再定弯头方向。", "设备"),
+            ("现场记录", "东侧平台净空偏小，周三带卷尺复核。", "现场"),
+            ("支架材料表", "按最新支架编号排序。\n注意区分固定和导向。", "管道"),
+            ("下次一起讨论", "标注样式统一后，旧版图纸是否需要同步？", "设计评审"),
+            ("资料位置", "项目共享目录 → 工艺 → 最新流程图", "速查"),
+            ("校审回复", "每一条意见都写清修改位置，附上更新后的图号。", "出图"),
+            ("设备接口表", "P-102 A/B 的接口尺寸有变更，记得同步给配管。", "设备")
+        };
+        for (var i = 0; i < items.Length; i++)
+        {
+            var (title, content, tag) = items[i];
+            var paperColor = new[] { NoteColor.Butter, NoteColor.Sky, NoteColor.Apricot, NoteColor.Mint, NoteColor.Rose,
+                NoteColor.Lilac, NoteColor.Sage, NoteColor.Mist, NoteColor.Coral, NoteColor.Lagoon }[i];
+            var note = new NoteItem { Id = new Guid(i * 983 + 3, 1, 2, new byte[8]), Title = title, Content = content, PaperColor = paperColor };
+            note.Tags.Add(tag);
+            if (i % 3 == 0) note.Attachments.Add(new AttachmentItem { OriginalFileName = title + ".dwg" });
+            vm.Board.Notes.Add(note);
+        }
+        App.Services.GetRequiredService<NotificationService>().Notify(string.Empty);
+        foreach (var width in new[] { 1100, 1512 })
+        {
+            window.Width = width;
+            window.Height = width == 1100 ? 720 : 900;
+            DoEvents();
+            window.UpdateLayout();
+            var stickers = FindVisualChildren<NoteCardControl>(wall).ToArray();
+            Assert.Equal(items.Length, stickers.Length);
+            Assert.All(stickers, card => Assert.True(card.IsVisible && card.IsSticker && card.ActualWidth > 200));
+            Assert.Equal(width == 1100 ? 4 : 5, FindVisualChild<UniformGrid>(wall)!.Columns);
+            Assert.False(((Button)wall.FindName("FirstNoteButton")).IsVisible);
+            SavePreview(window, $"Notes-wall-{width}");
+        }
+        vm.Settings.Theme.SetTheme(AppTheme.Dark, persist: false);
+        SavePreview(window, "Notes-wall-dark");
+        vm.Settings.Theme.SetTheme(AppTheme.Light, persist: false);
+        var focusCard = FindVisualChildren<NoteCardControl>(wall).First();
+        Assert.True(focusCard.Focus());
+        var paper = FindVisualChild<StickerPaper>(focusCard)!;
+        WaitUntil(() => paper.Raised && ((TranslateTransform)focusCard.FindName("PaperLift")).Y < -4.9
+            && ((RotateTransform)focusCard.FindName("PaperAngle")).Angle == 0
+            && ((double)paper.GetValue(StickerPaper.LiftProperty)) >= .999);
+        SavePreview(window, "Notes-wall-lift");
+        vm.Board.OpenNoteCommand.Execute(vm.Board.Notes[2]);
+        WaitUntil(() => detail.IsVisible && detail.Opacity >= 0.999);
+        SavePreview(window, "Notes-wall-open");
+        vm.Board.CloseSpotlightCommand.Execute(null);
+        vm.Board.Refresh();
+    }
+
+    private static void SaveWorkflowPreviews(MainWindow window, MainWindowViewModel vm)
+    {
+        var directory = Environment.GetEnvironmentVariable("KANBAN_UI_PREVIEW_DIR");
+        if (string.IsNullOrWhiteSpace(directory)) return;
+        var board = vm.Board;
+        var service = vm.Settings.Theme;
+        // Sample only the bound collections. No example records are written to a database.
+        var lanes = new[] { board.TodoTasks, board.DoingTasks, board.BlockedTasks, board.DoneTasks };
+        foreach (var lane in lanes) lane.Clear();
+        board.Notes.Clear();
+        void Card(int index, string title, string detail, string tag, int due, bool high = false)
+        {
+            var task = new TaskItem
+            {
+                Title = title, Description = detail, Status = (KanbanForOne.Models.TaskStatus)index,
+                StartDate = DateTime.Today.AddDays(due - 2), EndDate = DateTime.Today.AddDays(due),
+                Priority = high ? TaskPriority.High : TaskPriority.Medium
+            };
+            task.Tags.Add("P-2026-018");
+            task.Tags.Add(tag);
+            if (high) task.Attachments.Add(new AttachmentItem { OriginalFileName = title + ".dwg" });
+            lanes[index].Add(task);
+        }
+        try
+        {
+            Card(0, "核对泵房设备布置图", "复核检修通道宽度，标出需要调整的管线。", "设备", 0, true);
+            Card(0, "补充支架材料清单", "按最新支架编号复核数量，区分固定支架和导向支架。", "管道", 3);
+            Card(0, "整理校核意见回复", "逐项标注已修改的图号和版次。", "工艺", 4);
+            Card(1, "校核 A 区管道平面图", "核对管底标高和设备检修净距，更新两处支架编号。", "管道", 0, true);
+            Card(1, "更新工艺流程图", "按设备表统一泵位号，并同步修改图例。", "工艺", 2);
+            Card(2, "确认泵出口管口方位", "等设备专业返回厂家终版图，再定弯头方向。", "设备", -2, true);
+            Card(2, "复核预留洞口尺寸", "等结构专业反馈梁底标高。", "结构", 2);
+            Card(3, "提交管架基础布置条件", "图纸两张。", "管道", -2);
+            Card(3, "核对换热器接口表", "流程图位号已对齐。", "设备", -1);
+            Card(3, "归档上版管道轴测图", "包含材料表。", "管道", -1);
+            App.Services.GetRequiredService<NotificationService>().Notify(string.Empty);
+            foreach (var theme in new[] { AppTheme.Light, AppTheme.Dark })
+            {
+                service.SetTheme(theme, persist: false);
+                foreach (var option in service.Schemes)
+                {
+                    service.SetScheme(option.Id, persist: false);
+                    var bitmap = RenderPreview(window);
+                    var suffix = theme == AppTheme.Dark ? "-Dark" : "";
+                    WritePreview(directory, $"Board-{option.Id}{suffix}", bitmap);
+
+                    // Sample the empty left inset to catch an opaque child covering the intended fill.
+                    foreach (var (y, key) in new[] { (25, "TopNavBackgroundBrush"), (85, "ToolbarBackgroundBrush"),
+                                 (bitmap.PixelHeight - 30, "MainContentBackgroundBrush") })
+                    {
+                        var pixel = new byte[4];
+                        bitmap.CopyPixels(new Int32Rect(8, y, 1, 1), pixel, 4, 0);
+                        var actual = Color.FromArgb(pixel[3], pixel[2], pixel[1], pixel[0]);
+                        Assert.Equal(((SolidColorBrush)window.FindResource(key)).Color, actual);
+                    }
+
+                    if (option.Id != ColorScheme.Workflow || theme != AppTheme.Light) continue;
+                    // Use the captured frame so the preview never holds a live brush on the window.
+                    var desktop = new Border
+                    {
+                        Background = Brushes.White, Padding = new Thickness(32),
+                        Child = new Image { Source = bitmap, Stretch = Stretch.None }
+                    };
+                    desktop.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                    desktop.Arrange(new Rect(desktop.DesiredSize));
+                    SavePreview(desktop, "Board-on-white");
+                }
+            }
+        }
+        finally
+        {
+            service.SetScheme(ColorScheme.Workflow, persist: false);
+            service.SetTheme(AppTheme.Light, persist: false);
+            board.Refresh();
+        }
     }
 
     private static void VerifyThemeSwitching(MainWindow window, MainWindowViewModel vm, CalendarView calendar)
@@ -242,7 +551,7 @@ public sealed class UiSmokeTests
         Assert.True(vm.Settings.Theme.IsDarkTheme);
         CardHoverAssertions.Verify();
         _previewPrefix = "Dark-";
-        foreach (var page in new[] { "Board", "Calendar", "WorkHourSummary", "DesignConditions", "Archived", "Backup", "Settings", "About" })
+        foreach (var page in new[] { "Board", "Calendar", "WorkHourSummary", "DesignConditions", "ReviewOpinions", "Archived", "Backup", "Settings", "About" })
         {
             vm.ChangeFilterCommand.Execute(page);
             DoEvents();
@@ -276,6 +585,7 @@ public sealed class UiSmokeTests
         Assert.Equal("UI200", FindVisualChild<ComboBox>(view)!.SelectedItem);
         Assert.True(IsVisibleText(view, "接受设计条件存档"));
         Assert.True(IsVisibleText(view, "新增接受条件"));
+        Assert.Equal("条件提出人", ((DataGridTemplateColumn)view.FindName("ReceiverColumn")).Header);
         var acceptedColor = ((SolidColorBrush)view.FindResource("DesignConditionModuleAccentBrush")).Color;
         var issuedColor = ((SolidColorBrush)Application.Current.FindResource("DesignConditionModuleAccentBrush")).Color;
         Assert.NotEqual(issuedColor, acceptedColor);
@@ -315,6 +625,7 @@ public sealed class UiSmokeTests
         window.Height = 900;
         DoEvents();
         Assert.Equal(issuedColor, ((SolidColorBrush)view.FindResource("DesignConditionModuleAccentBrush")).Color);
+        Assert.Equal("接收人", ((DataGridTemplateColumn)view.FindName("ReceiverColumn")).Header);
     }
 
     private static void SaveCardPalettePreview()
@@ -526,6 +837,41 @@ public sealed class UiSmokeTests
         WaitForSpotlightContent(window, vm.Board, "TaskDetailContent", task.Title,
             "评审要点", "设计评审", "接口核对清单.pdf");
         SavePreview(window, "Task-details");
+        var popup = FindVisualChild<SpotlightCardControl>(window)!;
+        var taskShell = (Border)popup.FindName("TaskShell");
+        var paperEdge = (Border)popup.FindName("TaskPaperEdge");
+        Assert.False(paperEdge.IsHitTestVisible);
+        var label = (TextBlock)popup.FindName("TaskStatusLabel");
+        Assert.Same(window.FindResource("TaskDoingBackgroundBrush"), taskShell.Background);
+        vm.Board.EditSpotlightCommand.Execute(null);
+        window.Width = 1100;
+        window.Height = 720;
+        foreach (var (status, brush, title) in new[]
+        {
+            (KanbanForOne.Models.TaskStatus.Todo, "TaskTodo", "待办"),
+            (KanbanForOne.Models.TaskStatus.Done, "TaskDone", "完成"),
+            (KanbanForOne.Models.TaskStatus.Blocked, "BlockedCard", "卡住")
+        })
+        {
+            vm.Board.TaskStatusDraft = status;
+            DoEvents();
+            Assert.Equal(title, label.Text);
+            Assert.Same(window.FindResource(brush + "BackgroundBrush"), taskShell.Background);
+            Assert.Same(window.FindResource($"Task{status}BorderBrush"), paperEdge.Background);
+            Assert.Same(window.FindResource(brush + "AccentBrush"), label.Foreground);
+            Assert.Equal(KanbanForOne.Models.TaskStatus.Doing, task.Status);
+        }
+        Assert.True(BindingOperations.IsDataBound(taskShell, Canvas.LeftProperty));
+        Assert.True(BindingOperations.IsDataBound(taskShell, FrameworkElement.HeightProperty));
+        Assert.Equal(vm.Board.SpotlightLeft, Canvas.GetLeft(taskShell), precision: 1);
+        Assert.True(((TextBox)popup.FindName("TaskBodyEditor")).ActualHeight >= 85);
+        SavePreview(window, "Task-blocked-edit");
+        vm.Board.CancelSpotlightEditCommand.Execute(null);
+        DoEvents();
+        Assert.Same(window.FindResource("TaskDoingBackgroundBrush"), taskShell.Background);
+        Assert.Same(window.FindResource("TaskDoingBorderBrush"), paperEdge.Background);
+        window.Width = 1512;
+        window.Height = 900;
         vm.Board.CloseSpotlightCommand.Execute(null);
         DoEvents();
         var note = new NoteItem
@@ -554,8 +900,9 @@ public sealed class UiSmokeTests
         condition.Owner = window;
         condition.Show();
         DoEvents();
-        Assert.Equal(WindowStyle.None, condition.WindowStyle);
+        VerifyDialogSurface(condition, "ConditionDialogSurfaceBrush");
         Assert.True(IsVisibleText(condition, editorVm.EditorTitle));
+        Assert.True(IsVisibleText(condition, "接收人 *"));
         var combo = FindVisualChild<ComboBox>(condition)!;
         combo.IsDropDownOpen = true;
         DoEvents();
@@ -574,7 +921,9 @@ public sealed class UiSmokeTests
         receivedDialog.Owner = window;
         receivedDialog.Show();
         DoEvents();
+        VerifyDialogSurface(receivedDialog, "ReceivedConditionDialogSurfaceBrush");
         Assert.True(IsVisibleText(receivedDialog, receivedEditorVm.EditorTitle));
+        Assert.True(IsVisibleText(receivedDialog, "条件提出人 *"));
         Assert.True(IsVisibleText(receivedDialog, "提出日期 *"));
         Assert.True(IsVisibleText(receivedDialog, "接受日期 *"));
         Assert.NotEqual(
@@ -600,7 +949,7 @@ public sealed class UiSmokeTests
         hours.Owner = window;
         hours.Show();
         DoEvents();
-        Assert.Equal(WindowStyle.None, hours.WindowStyle);
+        VerifyDialogSurface(hours, "WorkHourDialogSurfaceBrush");
         var date = (DatePicker)hours.FindName("WorkDatePicker");
         date.IsDropDownOpen = true;
         DoEvents();
@@ -636,7 +985,7 @@ public sealed class UiSmokeTests
         var confirm = new ConfirmDialog("删除记录", "删除后无法撤销，请确认是否继续。", "删除", "取消") { Owner = window };
         confirm.Show();
         DoEvents();
-        Assert.Equal(WindowStyle.None, confirm.WindowStyle);
+        VerifyDialogSurface(confirm, "DialogSurfaceBrush");
         SavePreview(confirm, "Confirmation");
         confirm.Close();
     }
@@ -664,6 +1013,14 @@ public sealed class UiSmokeTests
         Assert.True(markdown.IsVisible && markdown.ActualHeight > 0, "Markdown 正文必须完成渲染");
     }
 
+    private static void VerifyDialogSurface(Window dialog, string brush)
+    {
+        Assert.Equal(WindowStyle.None, dialog.WindowStyle);
+        var chrome = (FrameworkElement)dialog.FindName("DialogChrome");
+        var surface = chrome as Border ?? FindVisualChild<Border>(chrome)!;
+        Assert.Same(Application.Current.FindResource(brush), surface.Background);
+    }
+
     private static void VerifyArchivePage(MainWindowViewModel vm, BoardView boardView)
     {
         // 默认看板：归档横条不可见
@@ -683,6 +1040,7 @@ public sealed class UiSmokeTests
         var dialog = new ArchiveSectionDialog(vm.Board.ArchiveSections, defaultSection);
         dialog.Show();
         DoEvents();
+        VerifyDialogSurface(dialog, "DialogSurfaceBrush");
         Assert.True(IsVisibleText(dialog, "选择归档分区"), "归档对话框标题应渲染");
         Assert.True(IsVisibleText(dialog, "默认"), "默认分区标签应渲染");
         Assert.True(IsVisibleText(dialog, "0 项"), "计数徽章应渲染");
@@ -693,6 +1051,7 @@ public sealed class UiSmokeTests
         var picker = new ArchiveSectionPickerDialog(vm.Board.ArchiveSections, null);
         picker.Show();
         DoEvents();
+        VerifyDialogSurface(picker, "DialogSurfaceBrush");
         Assert.True(IsVisibleText(picker, "搜索、新建或删除分区"), "管理对话框副标题应渲染");
         var textBoxes = FindTextBoxes(picker);
         Assert.True(textBoxes.Count >= 2, "管理对话框应包含搜索框与新建输入框");
@@ -841,6 +1200,204 @@ public sealed class UiSmokeTests
         WaitForTask(vm.Calendar.DesignConditions.LoadSelectedDateAsync(DateTime.Today));
     }
 
+    private static void VerifyReviewOpinions(MainWindow window, MainWindowViewModel main)
+    {
+        var tabs = FindButtons(FindVisualChild<TopNavControl>(window)!);
+        var tab = tabs[tabs.FindIndex(button => Equals(button.CommandParameter, "DesignConditions")) + 1];
+        Assert.Equal("校核/审核意见", tab.Content);
+        tab.Command.Execute(tab.CommandParameter);
+        var vm = main.ReviewOpinions;
+        var view = FindVisualChild<ReviewOpinionsView>(window)!;
+        WaitUntil(() => view.IsVisible && vm.IsLoaded && IsVisibleText(view, "暂无意见记录"));
+        Assert.False(main.IsWorkspaceFilterVisible || main.IsBoardViewVisible);
+        var project = (TextBox)view.FindName("ProjectInput");
+        var discipline = (ComboBox)view.FindName("DisciplineInput");
+        var role = (ComboBox)view.FindName("RoleInput");
+        var designFile = (TextBox)view.FindName("DesignFileNameInput");
+        var content = (TextBox)view.FindName("ContentInput");
+        var save = (Button)view.FindName("SaveButton");
+        Assert.False(save.IsEnabled);
+        Assert.True(IsVisibleText(view, vm.SaveHint));
+        Assert.False(designFile.AcceptsReturn);
+        Assert.True(content.AcceptsReturn);
+        Assert.Equal(new[] { "校核", "审核" }, role.Items.Cast<string>());
+        Assert.Contains("管道", discipline.Items.Cast<string>());
+        SavePreview(window, "ReviewOpinions-empty");
+
+        void Add(string number, string field, string responsibility, string text, string fileName = "")
+        {
+            project.SetCurrentValue(TextBox.TextProperty, number);
+            discipline.IsDropDownOpen = true;
+            DoEvents();
+            Assert.True(((Popup)discipline.Template.FindName("PART_Popup", discipline)).IsOpen);
+            discipline.SelectedItem = field;
+            discipline.IsDropDownOpen = false;
+            role.SetCurrentValue(Selector.SelectedItemProperty, responsibility);
+            designFile.SetCurrentValue(TextBox.TextProperty, fileName);
+            content.SetCurrentValue(TextBox.TextProperty, text);
+            DoEvents();
+            Assert.Equal(field, vm.Discipline);
+            Assert.Equal(responsibility, vm.Role);
+            Assert.Equal(fileName, vm.DesignFileName);
+            Assert.True(save.IsEnabled);
+            Assert.True(IsVisibleText(view, vm.SaveHint));
+            if (responsibility == "审核") SavePreview(window, "ReviewOpinions-entry");
+            save.Command.Execute(save.CommandParameter);
+            WaitUntil(() => IsVisibleText(view, number));
+            Assert.Equal(fileName, Assert.Single(vm.Opinions, opinion => opinion.ProjectNumber == number).DesignFileName);
+            if (fileName.Length > 0) Assert.True(IsVisibleText(view, fileName));
+            Assert.Empty(designFile.Text);
+            Assert.Empty(content.Text);
+        }
+
+        const string originalFile = "U100-PL-028 A区管道布置图.dwg";
+        const string revisedFile = "U100-PL-028 A区管道布置图 B版.dwg";
+        Add("P-2026-012", "工艺", "校核", "请核对流程图与设备表中的泵位号。");
+        Add("P-2026-018", "管道", "审核", "1. 补充管架处的管底标高。\r\n2. 核对 A 区管线与设备检修通道的净距。", originalFile);
+        var search = (SearchBoxControl)view.FindName("OpinionSearch");
+        var searchText = FindVisualChild<TextBox>(search)!;
+        searchText.SetCurrentValue(TextBox.TextProperty, "pl-028");
+        DoEvents();
+        Assert.Equal(originalFile, Assert.Single(vm.Opinions).DesignFileName);
+        searchText.SetCurrentValue(TextBox.TextProperty, "管架");
+        DoEvents();
+        var item = Assert.Single(vm.Opinions);
+        var row = FindButtons(view).Single(button => Equals(button.CommandParameter, item));
+        row.Command.Execute(row.CommandParameter);
+        FindButtons(search).Single().RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        DoEvents();
+        Assert.Equal(2, vm.Opinions.Count);
+        Assert.Equal(item.Content, content.Text);
+        Assert.Equal(item.Discipline, discipline.Text);
+        Assert.Equal(item.Role, role.SelectedItem);
+        Assert.Equal(originalFile, designFile.Text);
+        Assert.False(save.IsEnabled);
+        designFile.SetCurrentValue(TextBox.TextProperty, revisedFile);
+        DoEvents();
+        Assert.True(save.IsEnabled);
+        content.AppendText("\r\n3. 补充支架编号。");
+        main.ChangeFilterCommand.Execute("Board");
+        main.ChangeFilterCommand.Execute("ReviewOpinions");
+        DoEvents();
+        Assert.True(save.IsEnabled);
+        Assert.Equal(revisedFile, designFile.Text);
+        Assert.EndsWith("补充支架编号。", content.Text);
+        save.Command.Execute(null);
+        WaitUntil(() => !vm.IsEditing);
+        vm.Invalidate();
+        WaitForTask(vm.EnsureLoadedAsync());
+        var updated = Assert.Single(vm.Opinions, opinion => opinion.Id == item.Id);
+        Assert.Equal(revisedFile, updated.DesignFileName);
+        Assert.EndsWith("补充支架编号。", updated.Content);
+        vm.OpenCommand.Execute(updated);
+        DoEvents();
+        Assert.Equal(revisedFile, designFile.Text);
+        Assert.True(IsVisibleText(view, revisedFile));
+        var longText = string.Join("\r\n", Enumerable.Range(1, 80).Select(n => $"第 {n} 项，复核管线标高及对应的剖面图。"));
+        content.SetCurrentValue(TextBox.TextProperty, longText);
+        DoEvents();
+        Assert.True(content.ExtentHeight > content.ViewportHeight);
+        content.ScrollToEnd();
+        DoEvents();
+        Assert.True(content.VerticalOffset > 0);
+        Assert.True(save.IsVisible && save.IsEnabled);
+        content.SetCurrentValue(TextBox.TextProperty, updated.Content);
+        DoEvents();
+        Assert.False(vm.HasChanges);
+        SavePreview(window, "ReviewOpinions-edit");
+    }
+
+    private static void VerifyReviewTree(MainWindow window, MainWindowViewModel main)
+    {
+        var vm = main.ReviewOpinions;
+        var view = FindVisualChild<ReviewOpinionsView>(window)!;
+        var history = (TreeView)view.FindName("History");
+        var expandAll = (Button)view.FindName("ExpandAll");
+        var collapseAll = (Button)view.FindName("CollapseAll");
+        var repository = App.Services.GetRequiredService<ReviewOpinionRepository>();
+        var yesterday = DateTime.Today.AddDays(-1);
+        void Seed(string project, string discipline, string role, string file, string text, int hour)
+        {
+            var time = yesterday.AddHours(hour);
+            WaitForTask(repository.UpsertAsync(new ReviewOpinion(Guid.NewGuid(), project, discipline, role, text, time, time, file)));
+        }
+        Seed("P-2026-018", "管道", "校核", "U100-PL-027 泵房配管详图.dwg", "核对泵出口管线的支架编号，补充剖面索引。", 15);
+        Seed("P-2026-018", "工艺", "校核", "U100-PID-012 冷却水系统流程图.dwg", "回水总管的管径请与材料表保持一致。", 11);
+        Seed("P-2026-006", "设备", "审核", "", "请确认换热器检修空间。", 17);
+        vm.Invalidate();
+        WaitForTask(vm.EnsureLoadedAsync());
+        DoEvents();
+        Assert.Equal(3, history.Items.Count);
+        var first = Assert.IsType<TreeViewItem>(history.ItemContainerGenerator.ContainerFromIndex(0));
+        Assert.Equal("P-2026-018", Assert.IsType<ReviewProjectGroup>(first.DataContext).ProjectNumber);
+        Assert.True(first.IsExpanded);
+        Assert.Equal(2, first.Items.Count);
+        var discipline = Assert.IsType<TreeViewItem>(first.ItemContainerGenerator.ContainerFromIndex(0));
+        Assert.Equal(2, discipline.Items.Count);
+        var header = Assert.IsType<ToggleButton>(discipline.Template.FindName("PART_Header", discipline));
+        header.SetCurrentValue(ToggleButton.IsCheckedProperty, false);
+        DoEvents();
+        Assert.False(vm.Projects[0].Disciplines[0].IsExpanded);
+        Assert.False(IsVisibleText(history, "U100-PL-027 泵房配管详图.dwg"));
+        vm.SearchText = "PL-027";
+        DoEvents();
+        Assert.True(IsVisibleText(history, "U100-PL-027 泵房配管详图.dwg"));
+        vm.SearchText = string.Empty;
+        DoEvents();
+        Assert.False(IsVisibleText(history, "U100-PL-027 泵房配管详图.dwg"));
+        Assert.True(expandAll.IsEnabled && collapseAll.IsEnabled);
+        expandAll.Command.Execute(null);
+        DoEvents();
+        Assert.False(expandAll.IsEnabled);
+        Assert.True(IsVisibleText(history, "U100-PL-027 泵房配管详图.dwg"));
+        collapseAll.Command.Execute(null);
+        DoEvents();
+        Assert.False(collapseAll.IsEnabled);
+        Assert.All(vm.Projects, project => Assert.False(project.IsExpanded));
+        Assert.False(IsVisibleText(history, "U100-PL-027 泵房配管详图.dwg"));
+        SavePreview(window, "ReviewHistory-collapsed");
+        expandAll.Command.Execute(null);
+        foreach (var project in vm.Projects.Skip(1)) project.IsExpanded = false;
+        DoEvents();
+        var audit = Assert.Single(vm.Projects[0].Disciplines[0].Opinions, entry => entry.Role == "审核");
+        var row = FindButtons(history).Single(button => Equals(button.CommandParameter, audit));
+        row.Command.Execute(row.CommandParameter);
+        DoEvents();
+        Assert.Equal(audit.Id, vm.EditingId);
+        Assert.True(IsVisibleText(history, "编辑中"));
+        var cards = FindVisualChildren<Border>(history).Where(b => b.Name == "OpinionCard" && b.IsVisible).ToArray();
+        Assert.Equal(3, cards.Length);
+        foreach (var card in cards)
+        {
+            var role = ((ReviewOpinion)card.DataContext).Role;
+            Assert.Same(window.FindResource(role == "校核" ? "ReviewCheckSurfaceBrush" : "ReviewAuditSurfaceBrush"), card.Background);
+        }
+        Assert.Equal(0, FindVisualChild<ScrollViewer>(history)!.ScrollableWidth);
+        SavePreview(window, "ReviewHistory");
+        var theme = main.Settings.Theme;
+        theme.SetTheme(AppTheme.Dark, persist: false);
+        DoEvents();
+        SavePreview(window, "ReviewHistory-dark");
+        theme.SetTheme(AppTheme.Light, persist: false);
+
+        // Exercise recycled branches without inserting the long history into the test database.
+        var scroll = FindVisualChild<ScrollViewer>(history)!;
+        var many = ReviewProjectGroup.GroupOpinions(Enumerable.Range(1, 100).Select(n =>
+            audit with { Id = Guid.NewGuid(), ProjectNumber = $"P-{n}", DesignFileName = new string('A', 180) + ".dwg" }));
+        history.SetCurrentValue(ItemsControl.ItemsSourceProperty, many);
+        DoEvents();
+        Assert.True(scroll.ScrollableHeight > 0);
+        Assert.True(FindVisualChildren<TreeViewItem>(history).Count() < 100);
+        scroll.ScrollToEnd();
+        WaitUntil(() => IsVisibleText(history, "P-1"));
+        Assert.Equal(0, scroll.ScrollableWidth);
+        scroll.ScrollToTop();
+        WaitUntil(() => IsVisibleText(history, "P-100"));
+        history.GetBindingExpression(ItemsControl.ItemsSourceProperty)!.UpdateTarget();
+        DoEvents();
+        Assert.Same(vm.Projects, history.ItemsSource);
+    }
+
     private static void VerifyUnifiedBackupRoundTrip()
     {
         var sourceRoot = Path.Combine(Path.GetTempPath(), "KanbanForOne.UiSmoke", Guid.NewGuid().ToString("N"));
@@ -854,6 +1411,10 @@ public sealed class UiSmokeTests
             var designAttachmentRepository = App.Services.GetRequiredService<DesignConditionAttachmentRepository>();
             var designStorage = App.Services.GetRequiredService<DesignConditionAttachmentStorageService>();
             var backup = App.Services.GetRequiredService<UnifiedBackupService>();
+            var opinions = App.Services.GetRequiredService<ReviewOpinionRepository>();
+            var savedOpinions = WaitForTask(opinions.GetAllAsync());
+            Assert.Equal(2, savedOpinions.Count);
+            var namedOpinion = Assert.Single(savedOpinions, opinion => opinion.DesignFileName.Length > 0);
 
             var task = new TaskItem
             {
@@ -895,6 +1456,7 @@ public sealed class UiSmokeTests
 
             WaitForTask(attachmentRepository.DeleteByOwnerAsync(AttachmentOwnerType.Task, task.Id));
             WaitForTask(taskRepository.DeleteAsync(task.Id));
+            WaitForTask(opinions.DeleteAsync(namedOpinion.Id));
             File.Delete(attachmentStorage.GetAbsolutePath(coreAttachment));
             var stagedDesignFiles = designStorage.StageConditionFolderDelete(design.Id);
             WaitForTask(designRepository.DeleteAsync(design.Id));
@@ -902,6 +1464,9 @@ public sealed class UiSmokeTests
 
             var restored = WaitForTask(backup.RestoreBackupAsync(created.BackupPath));
             Assert.True(File.Exists(restored.ProtectiveBackupPath));
+            var restoredOpinions = WaitForTask(opinions.GetAllAsync());
+            Assert.Equal(savedOpinions, restoredOpinions);
+            Assert.Equal(namedOpinion.DesignFileName, Assert.Single(restoredOpinions, item => item.Id == namedOpinion.Id).DesignFileName);
             Assert.Contains(WaitForTask(taskRepository.GetAllAsync()), item => item.Id == task.Id);
             var restoredCoreAttachment = Assert.Single(
                 WaitForTask(attachmentRepository.GetByOwnerIdsAsync(AttachmentOwnerType.Task, [task.Id])));
@@ -1173,17 +1738,6 @@ public sealed class UiSmokeTests
         }
 
         return null;
-    }
-
-    private static void PrepareTrayIcon()
-    {
-        var iconDir = Path.Combine(AppContext.BaseDirectory, "icon");
-        Directory.CreateDirectory(iconDir);
-        var sourceIcon = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "icon", "icon-transparent.ico"));
-        if (File.Exists(sourceIcon))
-        {
-            File.Copy(sourceIcon, Path.Combine(iconDir, "icon-transparent.ico"), overwrite: true);
-        }
     }
 
     private static void WaitUntil(Func<bool> condition, int timeoutMilliseconds = 5000)

@@ -41,6 +41,7 @@
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource DisabledBrush}" />
                                 <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource DisabledBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
                                 <Setter Property="Opacity" Value="0.72" />
                                 <Setter Property="Cursor" Value="Arrow" />
                             </Trigger>
@@ -242,7 +243,7 @@
         <Style x:Key="SummaryFilterComboBoxStyle"
                TargetType="{x:Type ComboBox}"
                BasedOn="{StaticResource SummaryInlineComboBoxStyle}">
-            <Setter Property="Background" Value="{DynamicResource TopNavBackgroundBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushSoft}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
@@ -270,7 +271,7 @@
         <Style x:Key="SummaryColumnHeaderStyle" TargetType="{x:Type DataGridColumnHeader}">
             <Setter Property="Height" Value="36" />
             <Setter Property="Padding" Value="10,0" />
-            <Setter Property="Background" Value="{DynamicResource TopNavBackgroundBrush}" />
+            <Setter Property="Background" Value="{DynamicResource ToolbarBackgroundBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushSoft}" />
             <Setter Property="BorderThickness" Value="0,0,0,1" />
             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
@@ -414,7 +415,7 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
-                    <Border Padding="2" Background="{DynamicResource TopNavBackgroundBrush}" CornerRadius="8">
+                    <Border Padding="2" Background="{DynamicResource SurfaceBrush}" CornerRadius="8">
                         <StackPanel Orientation="Horizontal">
                             <RadioButton AutomationProperties.Name="按月汇总"
                                          Command="{Binding SetQueryModeCommand}"
@@ -455,7 +456,7 @@
                         <Border Grid.Column="2"
                                 Height="34"
                                 Padding="2,0"
-                                Background="{DynamicResource TopNavBackgroundBrush}"
+                                Background="{DynamicResource SurfaceBrush}"
                                 BorderBrush="{DynamicResource BorderBrushSoft}"
                                 BorderThickness="1"
                                 CornerRadius="8">
@@ -502,7 +503,7 @@
                           Visibility="{Binding IsRangeMode, Converter={StaticResource BooleanToVisibilityConverterEx}}">
                         <Border Height="34"
                                 Padding="9,0"
-                                Background="{DynamicResource TopNavBackgroundBrush}"
+                                Background="{DynamicResource SurfaceBrush}"
                                 BorderBrush="{DynamicResource BorderBrushSoft}"
                                 BorderThickness="1"
                                 CornerRadius="8">

@@ -487,17 +487,17 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SolidActionBrush}" />
-                            <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource SolidActionBrush}" />
+                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource ButtonHoverBrush}" />
+                            <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource ButtonHoverBrush}" />
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SolidActionBrush}" />
-                            <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource SolidActionBrush}" />
+                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource ButtonPressedBrush}" />
+                            <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource ButtonPressedBrush}" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
-                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource BrandTealBrush}" />
-                            <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource BrandTealBrush}" />
-                            <Setter Property="Opacity" Value="0.44" />
+                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource DisabledBrush}" />
+                            <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource DisabledBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
                             <Setter Property="Cursor" Value="Arrow" />
                         </Trigger>
                     </ControlTemplate.Triggers>

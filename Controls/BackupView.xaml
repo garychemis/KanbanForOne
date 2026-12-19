@@ -9,7 +9,8 @@
             <TextBlock Text="数据备份"
                        Style="{StaticResource AppPageTitleTextStyle}"
                        FontWeight="SemiBold" />
-            <TextBlock Text="一次备份全部数据：看板、任务、人工时、设计条件及所有附件。完整 zip 文件保存在 data/backups/。"
+            <TextBlock Text="完整备份包含看板、任务、人工时、设计条件、校核/审核意见及所有附件。备份文件保存在 data/backups/。"
+                       TextWrapping="Wrap"
                        Margin="0,6,0,22"
                        FontSize="12"
                        Foreground="{DynamicResource TextSecondaryBrush}" />

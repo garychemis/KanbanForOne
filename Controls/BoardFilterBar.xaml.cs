@@ -2,9 +2,9 @@ using System.Windows.Controls;
 
 namespace KanbanForOne.Controls;
 
-public partial class SideNavControl : UserControl
+public partial class BoardFilterBar : UserControl
 {
-    public SideNavControl()
+    public BoardFilterBar()
     {
         InitializeComponent();
     }

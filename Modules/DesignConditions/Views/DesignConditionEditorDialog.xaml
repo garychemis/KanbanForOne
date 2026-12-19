@@ -73,8 +73,9 @@
                         </StackPanel>
 
                         <StackPanel Grid.Row="2" Margin="0,13,0,0">
-                            <TextBlock Text="接收人 *" Style="{StaticResource ConditionFieldLabelStyle}" />
-                            <ComboBox IsEditable="True" ItemsSource="{Binding Receivers}" Text="{Binding Receiver, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ConditionComboBoxStyle}" />
+                            <TextBlock Text="{Binding ReceiverLabel, StringFormat={}{0} *}" Style="{StaticResource ConditionFieldLabelStyle}" />
+                            <ComboBox IsEditable="True" ItemsSource="{Binding Receivers}" Text="{Binding Receiver, UpdateSourceTrigger=PropertyChanged}"
+                                      AutomationProperties.Name="{Binding ReceiverLabel}" AutomationProperties.IsRequiredForForm="True" Style="{StaticResource ConditionComboBoxStyle}" />
                         </StackPanel>
                         <StackPanel Grid.Row="2" Grid.Column="2" Margin="0,13,0,0">
                             <TextBlock Text="提出日期 *" Style="{StaticResource ConditionFieldLabelStyle}" />

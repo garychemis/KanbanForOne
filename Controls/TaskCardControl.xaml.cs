@@ -1,11 +1,11 @@
+using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Effects;
-using System.Windows.Threading;
 using KanbanForOne.Models;
 
 namespace KanbanForOne.Controls;
@@ -37,6 +37,7 @@ public partial class TaskCardControl : UserControl
         new PropertyMetadata(false));
 
     private Point _dragStartPoint;
+    private bool _pressedHere;
     private bool _isDraggingCard;
     private AdornerLayer? _dragGhostLayer;
     private DragGhostAdorner? _dragGhostAdorner;
@@ -44,6 +45,11 @@ public partial class TaskCardControl : UserControl
     public TaskCardControl()
     {
         InitializeComponent();
+        MouseEnter += (_, _) => UpdateMotion();
+        MouseLeave += (_, _) => UpdateMotion();
+        IsKeyboardFocusWithinChanged += (_, _) => UpdateMotion();
+        DataContextChanged += (_, _) => ResetInteraction();
+        Unloaded += (_, _) => ResetInteraction();
     }
 
     public ICommand? OpenCommand
@@ -72,64 +78,91 @@ public partial class TaskCardControl : UserControl
 
     private void OnPreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        _dragStartPoint = e.GetPosition(this);
-        _isDraggingCard = false;
+        if (InlineRestoreButton.IsMouseOver || _isDraggingCard || DataContext is not TaskItem) return;
+
+        _dragStartPoint = e.GetPosition(CardSlot);
+        if (IsLoaded && !CaptureMouse()) return;
+        _pressedHere = true;
+        e.Handled = true;
+        UpdateMotion();
+    }
+
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        base.OnLostMouseCapture(e);
+        if (!_pressedHere) return;
+        _pressedHere = false;
+        UpdateMotion();
+    }
+
+    private void EndPress()
+    {
+        _pressedHere = false;
+        if (IsMouseCaptured) ReleaseMouseCapture();
     }
 
     private void OnMouseMove(object sender, MouseEventArgs e)
     {
-        if (_isDraggingCard)
+        if (_isDraggingCard || !_pressedHere) return;
+        if (e.LeftButton != MouseButtonState.Pressed)
         {
+            EndPress();
+            UpdateMotion();
             return;
         }
 
-        if (e.LeftButton != MouseButtonState.Pressed || DataContext is not TaskItem task)
-        {
-            return;
-        }
-
-        var position = e.GetPosition(this);
-        var movedFarEnough = Math.Abs(position.X - _dragStartPoint.X) > SystemParameters.MinimumHorizontalDragDistance
-            || Math.Abs(position.Y - _dragStartPoint.Y) > SystemParameters.MinimumVerticalDragDistance;
-
-        if (!movedFarEnough)
-        {
-            return;
-        }
+        var position = e.GetPosition(CardSlot);
+        if (DataContext is not TaskItem task || task.IsArchived ||
+            (Math.Abs(position.X - _dragStartPoint.X) <= SystemParameters.MinimumHorizontalDragDistance &&
+             Math.Abs(position.Y - _dragStartPoint.Y) <= SystemParameters.MinimumVerticalDragDistance)) return;
 
         _isDraggingCard = true;
-        var data = new DataObject();
-        var cursorOffset = e.GetPosition(CardBorder);
-        data.SetData(DragDropFormats.TaskCard, task);
-        data.SetData(DragDropFormats.CardDragMetrics, new CardDragMetrics(cursorOffset.Y, CardBorder.ActualHeight));
-
-        BeginDragGhost(cursorOffset);
-        ApplyDraggingVisualState();
-        FlushDragVisualState();
-        GiveFeedback += OnDragGiveFeedback;
-
         try
         {
+            EndPress();
+            ResetMotion();
+            // Keep the original grip point even if the first move event crossed a whole card.
+            var grip = _dragStartPoint;
+            var data = new DataObject();
+            data.SetData(DragDropFormats.TaskCard, task);
+            data.SetData(DragDropFormats.CardDragMetrics, new CardDragMetrics(grip.Y, CardBorder.ActualHeight));
+            BeginDragGhost(grip);
+            CardBorder.Opacity = 0.32;
+            GiveFeedback += OnDragGiveFeedback;
             DragDrop.DoDragDrop(this, data, DragDropEffects.Move);
         }
         finally
         {
             GiveFeedback -= OnDragGiveFeedback;
             RemoveDragGhost();
+            _isDraggingCard = false;
+            CardBorder.Opacity = 1;
             CardDragDropSession.NotifyEnded();
-            ResetVisualState();
+            UpdateMotion();
         }
     }
 
     private void OnMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
-        if (_isDraggingCard || DataContext is not TaskItem task)
-        {
-            _isDraggingCard = false;
-            return;
-        }
+        if (!_pressedHere) return;
+        EndPress();
+        UpdateMotion();
+        e.Handled = true;
+        if (IsMouseOver && !_isDraggingCard) OpenTask();
+    }
 
-        if (OpenCommand?.CanExecute(task) == true)
+    private void OnCardKeyDown(object sender, KeyEventArgs e)
+    {
+        if (IsKeyboardFocused && e.Key is Key.Enter or Key.Space)
+        {
+            e.Handled = true;
+            if (!e.IsRepeat) OpenTask();
+        }
+    }
+
+    private void OpenTask()
+    {
+        if (DataContext is TaskItem task && OpenCommand?.CanExecute(task) == true)
         {
             OpenCommand.Execute(new CardOpenPayload(task, GetAnchorBounds(), GetHostSize()));
         }
@@ -158,8 +191,7 @@ public partial class TaskCardControl : UserControl
             return new Rect(0, 0, ActualWidth, ActualHeight);
         }
 
-        var origin = CardBorder.TransformToAncestor(host).Transform(new Point(0, 0));
-        return new Rect(origin, new Size(CardBorder.ActualWidth, CardBorder.ActualHeight));
+        return CardBorder.TransformToAncestor(host).TransformBounds(new Rect(CardBorder.RenderSize));
     }
 
     private Size GetHostSize()
@@ -167,30 +199,6 @@ public partial class TaskCardControl : UserControl
         return Window.GetWindow(this)?.Content is FrameworkElement host
             ? new Size(host.ActualWidth, host.ActualHeight)
             : Size.Empty;
-    }
-
-    private void OnMouseEnter(object sender, MouseEventArgs e)
-    {
-        if (_isDraggingCard)
-        {
-            return;
-        }
-
-        Cursor = Cursors.Hand;
-        LiftTransform.Y = -2;
-        CardBorder.Effect = new DropShadowEffect
-        {
-            BlurRadius = 16,
-            ShadowDepth = 6,
-            Direction = 270,
-            Opacity = 0.08
-        };
-        InlineRestoreButton.Opacity = IsCompact ? 1 : 0;
-    }
-
-    private void OnMouseLeave(object sender, MouseEventArgs e)
-    {
-        ResetVisualState();
     }
 
     private void OnFileDragEnter(object sender, DragEventArgs e)
@@ -205,8 +213,7 @@ public partial class TaskCardControl : UserControl
 
     private void OnFileDragLeave(object sender, DragEventArgs e)
     {
-        DropHint.Visibility = Visibility.Collapsed;
-        ResetVisualState();
+        ClearFileHint();
     }
 
     private void OnFileDrop(object sender, DragEventArgs e)
@@ -227,8 +234,7 @@ public partial class TaskCardControl : UserControl
             }
         }
 
-        DropHint.Visibility = Visibility.Collapsed;
-        ResetVisualState();
+        ClearFileHint();
         e.Handled = true;
     }
 
@@ -240,43 +246,27 @@ public partial class TaskCardControl : UserControl
         }
 
         e.Effects = DragDropEffects.Copy;
-        DropHint.Visibility = Visibility.Visible;
-        LiftTransform.Y = -2;
+        if (DropHint.Visibility != Visibility.Visible)
+        {
+            DropHint.Visibility = Visibility.Visible;
+            UpdateMotion();
+        }
         e.Handled = true;
     }
 
-    private void ResetVisualState()
+    private void ClearFileHint()
     {
-        Cursor = Cursors.Hand;
-        DragScaleTransform.ScaleX = 1;
-        DragScaleTransform.ScaleY = 1;
-        DragRotateTransform.Angle = 0;
-        LiftTransform.Y = 0;
-        CardBorder.Opacity = 1;
-        CardContent.Opacity = 1;
-        CardContent.Effect = null;
-        InlineRestoreButton.Opacity = 0;
-        CardBorder.ClearValue(Border.BorderBrushProperty);
-        CardBorder.Effect = null;
+        if (DropHint.Visibility != Visibility.Visible) return;
+        DropHint.Visibility = Visibility.Collapsed;
+        UpdateMotion();
     }
 
-    private void ApplyDraggingVisualState()
+    private void ResetInteraction()
     {
-        Cursor = Cursors.SizeAll;
-        DragScaleTransform.ScaleX = 1;
-        DragScaleTransform.ScaleY = 1;
-        DragRotateTransform.Angle = 0;
-        LiftTransform.Y = 0;
-        CardBorder.Opacity = 0.75;
-        CardContent.Opacity = 1;
-        CardContent.Effect = null;
-        CardBorder.Effect = new DropShadowEffect
-        {
-            BlurRadius = 10,
-            ShadowDepth = 2,
-            Direction = 270,
-            Opacity = 0.06
-        };
+        if (_pressedHere) EndPress();
+        DropHint.Visibility = Visibility.Collapsed;
+        CardBorder.Opacity = 1;
+        ResetMotion();
     }
 
     private void BeginDragGhost(Point cursorOffset)
@@ -329,10 +319,40 @@ public partial class TaskCardControl : UserControl
         _dragGhostLayer = null;
         _dragGhostAdorner = null;
     }
+}
 
-    private void FlushDragVisualState()
+// The card uses short dates. Its tooltip and automation name retain the full model range.
+public sealed class CardDateLabelConverter : IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
     {
-        UpdateLayout();
-        Dispatcher.Invoke(DispatcherPriority.Render, () => { });
+        var start = (values[0] as DateTime?)?.Date;
+        var end = (values[1] as DateTime?)?.Date;
+        if (start > end) (start, end) = (end, start);
+        var today = DateTime.Today;
+        var crossYear = start.HasValue && end.HasValue && start.Value.Year != end.Value.Year;
+        string Stamp(DateTime day) => day.ToString(
+            crossYear || day.Year != today.Year ? "yyyy/MM/dd" : "MM/dd", CultureInfo.InvariantCulture);
+
+        if (end is null) return start is null ? string.Empty : $"{Stamp(start.Value)} 起";
+        if (values[2] is true) return $"{Stamp(end.Value)} 超期";
+        if (end == today) return "今天截止";
+        if (start is null) return $"{Stamp(end.Value)} 截止";
+        return start == end ? Stamp(end.Value) : $"{Stamp(start.Value)}–{Stamp(end.Value)}";
     }
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
+public sealed class CardTagPreviewConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        var tags = (value as string ?? string.Empty).Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        return tags.Length > 2 ? new[] { tags[0], tags[1], $"+{tags.Length - 2}" } : tags;
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
+        Binding.DoNothing;
 }

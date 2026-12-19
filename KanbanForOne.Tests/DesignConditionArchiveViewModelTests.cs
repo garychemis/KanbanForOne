@@ -48,6 +48,25 @@ public sealed class DesignConditionArchiveViewModelTests
         Assert.Null(issued.ReceivedDate);
     }
 
+    [Theory]
+    [InlineData(DesignConditionArchiveKind.Received, "条件提出人")]
+    [InlineData(DesignConditionArchiveKind.Issued, "接收人")]
+    public void Person_label_and_validation_follow_archive_kind_without_changing_receiver_storage(
+        DesignConditionArchiveKind kind, string label)
+    {
+        var date = new DateTime(2026, 10, 1);
+        var source = Entry(kind, "P100", date, kind == DesignConditionArchiveKind.Received ? date : null);
+        var editor = new DesignConditionEditorViewModel(source, date, [], []);
+        Assert.Equal(label, editor.ReceiverLabel);
+        Assert.Equal(source.Receiver, editor.Receiver);
+        editor.Receiver = " ";
+        Assert.False(editor.TryBuild(out _));
+        Assert.Equal($"请输入{label}。", editor.ValidationMessage);
+        editor.Receiver = "李四";
+        Assert.True(editor.TryBuild(out var rebuilt));
+        Assert.Equal("李四", rebuilt.Receiver);
+    }
+
     [Fact]
     public async Task Tabs_keep_separate_filters_options_and_summary_modes()
     {
@@ -69,6 +88,8 @@ public sealed class DesignConditionArchiveViewModelTests
 
         vm.SelectedArchiveTabIndex = 1;
         Assert.True(vm.IsReceivedArchive);
+        Assert.Equal("条件提出人", vm.ReceiverLabel);
+        Assert.Contains("条件提出人", vm.KeywordHelpText);
         Assert.False(vm.ShowSummary);
         Assert.Equal(string.Empty, vm.SelectedProject);
         Assert.Equal(string.Empty, vm.Keyword);
@@ -85,6 +106,8 @@ public sealed class DesignConditionArchiveViewModelTests
         Assert.Single(vm.Entries); // 接受日期命中，提出日期在范围外。
 
         vm.SelectedArchiveTabIndex = 0;
+        Assert.Equal("接收人", vm.ReceiverLabel);
+        Assert.Contains("接收人", vm.KeywordHelpText);
         Assert.True(vm.ShowSummary);
         Assert.Equal("I100", vm.SelectedProject);
         Assert.Equal("设备", vm.Keyword);

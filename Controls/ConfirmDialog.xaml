@@ -67,7 +67,7 @@
             <Setter Property="Background" Value="{DynamicResource DangerButtonBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource DangerButtonBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
         </Style>
 
         <Style x:Key="DialogCloseButtonStyle" TargetType="{x:Type Button}">
@@ -111,8 +111,8 @@
             <ScaleTransform ScaleX="0.96"
                             ScaleY="0.96" />
         </Grid.RenderTransform>
-        <Border Background="{DynamicResource TopNavBackgroundBrush}"
-                BorderBrush="{DynamicResource BorderBrushSoft}"
+        <Border Background="{DynamicResource DialogSurfaceBrush}"
+                BorderBrush="{DynamicResource WindowOutlineBrush}"
                 BorderThickness="1"
                 CornerRadius="10">
             <Border.Effect>
@@ -129,7 +129,7 @@
             </Grid.RowDefinitions>
 
             <Border Grid.Row="0"
-                    Background="{DynamicResource SurfaceBrush}"
+                    Background="{DynamicResource DialogHeaderBrush}"
                     BorderBrush="{DynamicResource BorderBrushSoft}"
                     BorderThickness="0,0,0,1"
                     CornerRadius="10,10,0,0"
@@ -189,7 +189,7 @@
             </Grid>
 
             <Border Grid.Row="2"
-                    Background="{DynamicResource SurfaceBrush}"
+                    Background="{DynamicResource DialogSurfaceBrush}"
                     BorderBrush="{DynamicResource BorderBrushSoft}"
                     BorderThickness="0,1,0,0"
                     CornerRadius="0,0,10,10"

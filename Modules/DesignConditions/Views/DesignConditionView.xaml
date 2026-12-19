@@ -109,7 +109,7 @@
             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" /><Setter Property="Margin" Value="2,0,0,5" />
         </Style>
         <Style x:Key="ConditionColumnHeaderStyle" TargetType="DataGridColumnHeader">
-            <Setter Property="Height" Value="42" /><Setter Property="Padding" Value="12,0" /><Setter Property="Background" Value="{DynamicResource TopNavBackgroundBrush}" />
+            <Setter Property="Height" Value="42" /><Setter Property="Padding" Value="12,0" /><Setter Property="Background" Value="{DynamicResource ToolbarBackgroundBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushSoft}" /><Setter Property="BorderThickness" Value="0,0,0,1" />
             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" /><Setter Property="FontSize" Value="12" /><Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
@@ -200,7 +200,7 @@
                         <StackPanel Orientation="Horizontal">
                             <Border Width="6" Height="6" CornerRadius="3" Margin="0,0,8,0" Background="{DynamicResource IssuedDesignConditionModuleAccentBrush}" />
                             <TextBlock Text="提出设计条件归档" />
-                            <Border Margin="10,0,0,0" Padding="6,1" MinWidth="20" CornerRadius="4" Background="{DynamicResource TopNavBackgroundBrush}">
+                            <Border Margin="10,0,0,0" Padding="6,1" MinWidth="20" CornerRadius="4" Background="{DynamicResource SurfaceBrush}">
                                 <TextBlock FontSize="11" TextAlignment="Center" FontFamily="{StaticResource AppNumericFontFamily}" Text="{Binding IssuedRecordCount}" />
                             </Border>
                         </StackPanel>
@@ -211,7 +211,7 @@
                         <StackPanel Orientation="Horizontal">
                             <Border Width="6" Height="6" CornerRadius="3" Margin="0,0,8,0" Background="{DynamicResource ReceivedDesignConditionModuleAccentBrush}" />
                             <TextBlock Text="接受设计条件存档" />
-                            <Border Margin="10,0,0,0" Padding="6,1" MinWidth="20" CornerRadius="4" Background="{DynamicResource TopNavBackgroundBrush}">
+                            <Border Margin="10,0,0,0" Padding="6,1" MinWidth="20" CornerRadius="4" Background="{DynamicResource SurfaceBrush}">
                                 <TextBlock FontSize="11" TextAlignment="Center" FontFamily="{StaticResource AppNumericFontFamily}" Text="{Binding ReceivedRecordCount}" />
                             </Border>
                         </StackPanel>
@@ -224,7 +224,7 @@
                 <Border Height="72" Padding="8" CornerRadius="8" Style="{StaticResource ConditionPanelStyle}">
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                        <Border VerticalAlignment="Center" Padding="2" Background="{DynamicResource TopNavBackgroundBrush}" CornerRadius="9">
+                        <Border VerticalAlignment="Center" Padding="2" Background="{DynamicResource SurfaceBrush}" CornerRadius="9">
                             <StackPanel Orientation="Horizontal">
                                 <RadioButton AutomationProperties.Name="显示设计条件记录列表" Content="记录列表" IsChecked="{Binding ShowList, Mode=OneWay}"
                                              Command="{Binding SetViewCommand}" CommandParameter="List" Style="{StaticResource ConditionModeRadioStyle}" />
@@ -292,7 +292,7 @@
                     <StackPanel Grid.Column="8">
                         <TextBlock Style="{StaticResource ConditionFilterLabelStyle}" Text="关键词" />
                         <TextBox Height="34" AutomationProperties.Name="搜索设计条件" Text="{Binding Keyword, UpdateSourceTrigger=PropertyChanged}"
-                                 Style="{StaticResource ConditionTextBoxStyle}" ToolTip="搜索项目、专业、接收人、条件名称或文件名" />
+                                 Style="{StaticResource ConditionTextBoxStyle}" ToolTip="{Binding KeywordHelpText}" AutomationProperties.HelpText="{Binding KeywordHelpText}" />
                     </StackPanel>
                 </Grid>
             </Border>
@@ -348,7 +348,7 @@
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTemplateColumn Header="接收人" Width="1.1*">
+                                <DataGridTemplateColumn x:Name="ReceiverColumn" Width="1.1*" MinWidth="96">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate><TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="13" TextAlignment="Center" Style="{StaticResource AppBodyTextStyle}" Text="{Binding Receiver}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Receiver}" /></DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>

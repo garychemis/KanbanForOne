@@ -7,21 +7,170 @@
              PreviewMouseLeftButtonDown="OnPreviewMouseLeftButtonDown"
              MouseMove="OnMouseMove"
              MouseLeftButtonUp="OnMouseLeftButtonUp"
-             MouseEnter="OnMouseEnter"
-             MouseLeave="OnMouseLeave"
+             Cursor="Hand"
+             Focusable="True"
+             KeyDown="OnCardKeyDown"
+             AutomationProperties.Name="{Binding Title}"
+             AutomationProperties.HelpText="备忘录"
              DragEnter="OnFileDragEnter"
              DragOver="OnFileDragOver"
              DragLeave="OnFileDragLeave"
              Drop="OnFileDrop" Style="{StaticResource {x:Type UserControl}}">
-    <Grid>
+    <UserControl.Resources>
+        <DataTemplate x:Key="ArchiveNote">
+            <Grid>
+                <Grid.Style>
+                    <Style TargetType="{x:Type Grid}">
+                        <Setter Property="Margin" Value="14,13" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                         Value="True">
+                                <Setter Property="Margin" Value="12,10,12,10" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Grid.Style>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <TextBlock Text="{Binding Title}"
+                           FontSize="14"
+                           FontWeight="Medium"
+                           Foreground="{Binding PaperColor, Converter={StaticResource NotePaper}, ConverterParameter=Title}"
+                           TextWrapping="Wrap">
+                    <TextBlock.Style>
+                        <Style TargetType="{x:Type TextBlock}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                             Value="True">
+                                    <Setter Property="Margin" Value="0,0,28,0" />
+                                    <Setter Property="MaxHeight" Value="38" />
+                                    <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
+                                    <Setter Property="LineHeight" Value="19" />
+                                    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+
+                <Grid Grid.Row="1">
+                    <Grid.Style>
+                        <Style TargetType="Grid">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=controls:NoteCardControl}}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType=controls:NoteCardControl}}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Grid.Style>
+                    <controls:MarkdownPreviewControl x:Name="HoverPreview" Markdown="{Binding Content}"
+                            Margin="0,7,0,0" PreviewFontSize="13"
+                            PreviewForeground="{Binding PaperColor, Converter={StaticResource NotePaper}, ConverterParameter=Muted}"
+                            PreviewLineHeight="18" PreviewMaxHeight="72" />
+                </Grid>
+
+                <!-- 行内恢复按钮（归档紧凑卡片，悬浮/聚焦显示） -->
+                <Button x:Name="InlineRestoreButton"
+                        Content="&#xE777;"
+                        FontFamily="{StaticResource AppIconFontFamily}"
+                        FontSize="12"
+                        ToolTip="恢复"
+                        AutomationProperties.Name="恢复备忘录"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Top"
+                        Margin="0,2,2,0"
+                        Width="26"
+                        Height="26"
+                        MinWidth="26"
+                        Padding="0"
+                        Grid.RowSpan="2"
+                        Click="OnInlineRestoreClick"
+                        Visibility="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=controls:NoteCardControl}, Converter={StaticResource BooleanToVisibilityConverterEx}}">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource IconButtonStyle}">
+                            <Setter Property="Opacity" Value="0" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=controls:NoteCardControl}}" Value="True">
+                                    <Setter Property="Opacity" Value="1" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType=controls:NoteCardControl}}" Value="True">
+                                    <Setter Property="Opacity" Value="1" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+            </Grid>
+        </DataTemplate>
+        <DataTemplate x:Key="StickerNote">
+            <Grid>
+                <controls:StickerPaper PaperColor="{Binding PaperColor}"
+                                       Raised="{Binding IsPaperRaised, RelativeSource={RelativeSource AncestorType=controls:NoteCardControl}}"
+                                       Outlined="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType=controls:NoteCardControl}}"
+                                       TagText="{Binding TagsDisplay}" />
+                <Grid Margin="22,28,20,20">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Text="{Binding Title}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                               MaxHeight="48" LineHeight="24" LineStackingStrategy="BlockLineHeight"
+                               FontWeight="SemiBold" FontSize="18" Foreground="{Binding PaperColor, Converter={StaticResource NotePaper}, ConverterParameter=Title}" />
+                    <controls:MarkdownPreviewControl Grid.Row="1" Margin="0,12,0,12" VerticalAlignment="Top"
+                            Markdown="{Binding Content}" PreviewLineHeight="22" PreviewMaxHeight="110" PreviewFontSize="14"
+                            PreviewForeground="{Binding PaperColor, Converter={StaticResource NotePaper}, ConverterParameter=Title}" Opacity="0.92" />
+                    <DockPanel Grid.Row="2" Margin="0,0,14,0">
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding CreatedAt, StringFormat={}{0:M/d}}"
+                            Margin="10,0,0,0" FontSize="12" Foreground="{Binding PaperColor, Converter={StaticResource NotePaper}, ConverterParameter=Muted}" />
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding AttachmentCount}" Value="0">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+                            <TextBlock FontFamily="{StaticResource AppIconFontFamily}" Text="&#xE723;" Margin="6,0,4,0"
+                                VerticalAlignment="Center" Foreground="{Binding PaperColor, Converter={StaticResource NotePaper}, ConverterParameter=Muted}" />
+                            <TextBlock Text="{Binding AttachmentCount}" FontSize="12" Foreground="{Binding PaperColor, Converter={StaticResource NotePaper}, ConverterParameter=Muted}" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding TagsDisplay}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"
+                                   FontSize="12" Foreground="{Binding PaperColor, Converter={StaticResource NotePaper}, ConverterParameter=Ink}" />
+                    </DockPanel>
+                </Grid>
+            </Grid>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid x:Name="NoteSurface" RenderTransformOrigin="0.5,0.15">
+        <Grid.RenderTransform>
+            <TransformGroup>
+                <ScaleTransform x:Name="PaperScale" />
+                <RotateTransform x:Name="PaperAngle" />
+                <TranslateTransform x:Name="PaperLift" />
+            </TransformGroup>
+        </Grid.RenderTransform>
         <Grid.Style>
             <Style TargetType="{x:Type Grid}">
-                <Setter Property="Margin" Value="0,0,0,14" />
+                <Setter Property="Margin" Value="0,0,0,12" />
                 <Setter Property="Opacity" Value="1" />
                 <Style.Triggers>
                     <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                  Value="True">
                         <Setter Property="Margin" Value="0,0,0,8" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding IsSticker, ElementName=Root}" Value="True">
+                        <Setter Property="Margin" Value="0" />
                     </DataTrigger>
                     <DataTrigger Binding="{Binding IsExpanded}" Value="True">
                         <DataTrigger.EnterActions>
@@ -47,12 +196,30 @@
             </Style>
         </Grid.Style>
 
+        <Border x:Name="HoverShadow" Style="{StaticResource CardHoverShadowStyle}"
+                Visibility="{Binding IsSticker, ElementName=Root, Converter={StaticResource BooleanToVisibilityConverterEx}, ConverterParameter=Invert}"
+                Background="{Binding PaperColor, Converter={StaticResource NotePaper}, ConverterParameter=Ink}" />
         <Border x:Name="CardBorder"
-                Style="{StaticResource CardBorderStyle}"
-                Background="{DynamicResource NoteCardBackgroundBrush}"
-                BorderBrush="{DynamicResource NoteCardBorderBrush}"
-                CornerRadius="8"
                 RenderTransformOrigin="0.5,0.5">
+            <Border.Style>
+                <Style TargetType="Border" BasedOn="{StaticResource CardBorderStyle}">
+                    <Setter Property="Background" Value="{Binding PaperColor, Converter={StaticResource NotePaper}}" />
+                    <Setter Property="CornerRadius" Value="11" />
+                    <Setter Property="BorderBrush" Value="{Binding PaperColor, Converter={StaticResource NotePaper}, ConverterParameter=Edge}" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsSticker, ElementName=Root}" Value="True">
+                            <Setter Property="Background" Value="Transparent" />
+                            <Setter Property="BorderThickness" Value="0" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsMouseOver, ElementName=Root}" Value="True">
+                            <Setter Property="BorderBrush" Value="{Binding PaperColor, Converter={StaticResource NotePaper}, ConverterParameter=Ink}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsKeyboardFocusWithin, ElementName=Root}" Value="True">
+                            <Setter Property="BorderBrush" Value="{Binding PaperColor, Converter={StaticResource NotePaper}, ConverterParameter=Ink}" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
             <Border.RenderTransform>
                 <TransformGroup>
                     <ScaleTransform x:Name="DragScaleTransform"
@@ -64,80 +231,25 @@
                 </TransformGroup>
             </Border.RenderTransform>
 
-            <Grid x:Name="CardContent">
-                <Grid.Style>
-                    <Style TargetType="{x:Type Grid}">
-                        <Setter Property="Margin" Value="18,14,18,14" />
+            <ContentPresenter x:Name="CardContent" Content="{Binding}">
+                <ContentPresenter.Style>
+                    <Style TargetType="ContentPresenter">
+                        <Setter Property="ContentTemplate" Value="{StaticResource ArchiveNote}" />
                         <Style.Triggers>
-                            <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                         Value="True">
-                                <Setter Property="Margin" Value="12,10,12,10" />
+                            <DataTrigger Binding="{Binding IsSticker, ElementName=Root}" Value="True">
+                                <Setter Property="ContentTemplate" Value="{StaticResource StickerNote}" />
                             </DataTrigger>
                         </Style.Triggers>
                     </Style>
-                </Grid.Style>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-
-                <TextBlock Text="{Binding Title}"
-                           FontSize="15"
-                           FontWeight="SemiBold"
-                           Foreground="{DynamicResource NoteCardTextPrimaryBrush}"
-                           TextWrapping="Wrap">
-                    <TextBlock.Style>
-                        <Style TargetType="{x:Type TextBlock}">
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                             Value="True">
-                                    <Setter Property="Margin" Value="0,0,28,0" />
-                                    <Setter Property="MaxHeight" Value="38" />
-                                    <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
-                                    <Setter Property="LineHeight" Value="19" />
-                                    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </TextBlock.Style>
-                </TextBlock>
-
-                <controls:MarkdownPreviewControl x:Name="HoverPreview"
-                                                 Markdown="{Binding Content}"
-                                                 IsPreviewExpanded="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=controls:NoteCardControl}}"
-                                                 Grid.Row="1"
-                                                 Margin="0,7,0,0"
-                                                 PreviewFontSize="12"
-                                                 PreviewForeground="{DynamicResource NoteCardTextSecondaryBrush}"
-                                                 PreviewLineHeight="17"
-                                                 PreviewMaxHeight="68" />
-
-                <!-- 行内恢复按钮（归档紧凑卡片，悬浮/聚焦显示） -->
-                <Button x:Name="InlineRestoreButton"
-                        Content="&#xE777;"
-                        FontFamily="{StaticResource AppIconFontFamily}"
-                        FontSize="12"
-                        ToolTip="恢复"
-                        HorizontalAlignment="Right"
-                        VerticalAlignment="Top"
-                        Margin="0,2,2,0"
-                        Width="26"
-                        Height="26"
-                        MinWidth="26"
-                        Padding="0"
-                        Grid.RowSpan="2"
-                        Style="{StaticResource IconButtonStyle}"
-                        Opacity="0"
-                        Click="OnInlineRestoreClick"
-                        Visibility="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BooleanToVisibilityConverterEx}}" />
-            </Grid>
+                </ContentPresenter.Style>
+            </ContentPresenter>
         </Border>
 
         <Border x:Name="DropHint"
                 Visibility="Collapsed"
-                CornerRadius="8"
-                Background="{DynamicResource NoteCardBackgroundBrush}"
-                BorderBrush="{DynamicResource NoteCardHoverBorderBrush}"
+                CornerRadius="11"
+                Background="{Binding PaperColor, Converter={StaticResource NotePaper}}"
+                BorderBrush="{Binding PaperColor, Converter={StaticResource NotePaper}, ConverterParameter=Ink}"
                 BorderThickness="1"
                 IsHitTestVisible="False">
             <TextBlock Text="释放文件以保存为附件"
@@ -145,7 +257,7 @@
                        VerticalAlignment="Center"
                        FontSize="12"
                        FontWeight="SemiBold"
-                       Foreground="{DynamicResource NoteCardTextPrimaryBrush}" />
+                       Foreground="{Binding PaperColor, Converter={StaticResource NotePaper}, ConverterParameter=Title}" />
         </Border>
     </Grid>
 </UserControl>

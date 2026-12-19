@@ -11,9 +11,9 @@ public partial class AboutView : UserControl
         InitializeComponent();
     }
 
-    private void OnExternalLinkRequestNavigate(object sender, RequestNavigateEventArgs e)
+    private void OnContactEmailRequestNavigate(object sender, RequestNavigateEventArgs e)
     {
-        if (e.Uri.Scheme is not ("https" or "http" or "mailto"))
+        if (e.Uri.Scheme != Uri.UriSchemeMailto)
         {
             return;
         }

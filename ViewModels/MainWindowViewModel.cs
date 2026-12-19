@@ -33,7 +33,8 @@ public sealed class MainWindowViewModel : ObservableObject
         AboutViewModel about,
         WorkHourOptionsViewModel workHourOptions,
         WorkHourSummaryViewModel workHourSummary,
-        DesignConditionViewModel designConditions)
+        DesignConditionViewModel designConditions,
+        ReviewOpinionsViewModel reviewOpinions)
     {
         _databaseService = databaseService;
         _notifications = notifications;
@@ -46,6 +47,7 @@ public sealed class MainWindowViewModel : ObservableObject
         WorkHourSummary = workHourSummary;
         _workHourOptions = workHourOptions;
         DesignConditions = designConditions;
+        ReviewOpinions = reviewOpinions;
 
         RelayCommand.UnhandledException -= OnCommandUnhandledException;
         RelayCommand.UnhandledException += OnCommandUnhandledException;
@@ -54,9 +56,17 @@ public sealed class MainWindowViewModel : ObservableObject
         _notifications.PropertyChanged += (_, e) => OnPropertyChanged(e.PropertyName);
         _backup.RestoreCompleted += InitializeCoreAsync;
 
-        ChangeFilterCommand = new RelayCommand(ChangeFilterAsync);
+        // 整体恢复期间不允许切换到仍持有旧数据的编辑页。
+        ChangeFilterCommand = new RelayCommand(ChangeFilterAsync, _ => _backup.RestoreBackupCommand.CanExecute(null));
+        _backup.RestoreBackupCommand.CanExecuteChanged += (_, _) => ChangeFilterCommand.RaiseCanExecuteChanged();
         ClearSearchCommand = new RelayCommand(() => SearchText = string.Empty);
         ClearDateFilterCommand = new RelayCommand(_ => ClearDateFilter(), _ => HasDateFilter);
+        ResetFiltersCommand = new RelayCommand(async () =>
+        {
+            SearchText = string.Empty;
+            ClearDateFilter();
+            if (!IsArchiveFilter) await ChangeFilterAsync("Board");
+        });
     }
 
     public BoardViewModel Board => _board;
@@ -73,11 +83,15 @@ public sealed class MainWindowViewModel : ObservableObject
 
     public DesignConditionViewModel DesignConditions { get; }
 
+    public ReviewOpinionsViewModel ReviewOpinions { get; }
+
     public RelayCommand ChangeFilterCommand { get; }
 
     public RelayCommand ClearSearchCommand { get; }
 
     public RelayCommand ClearDateFilterCommand { get; }
+
+    public RelayCommand ResetFiltersCommand { get; }
 
     public string SearchText
     {
@@ -107,9 +121,14 @@ public sealed class MainWindowViewModel : ObservableObject
 
     public string CurrentFilter => _filter.CurrentFilter;
 
+    public string ActivePage => IsBoardViewVisible ? "Board" : CurrentFilter;
+
     public bool IsArchiveFilter => _filter.IsArchiveFilter;
 
-    public bool IsBoardViewVisible => _filter.CurrentFilter is not "Calendar" and not "WorkHourSummary" and not "DesignConditions" and not "Backup" and not "Settings" and not "About";
+    public bool IsBoardViewVisible => _filter.CurrentFilter is "Board" or "AllTasks" or "Today"
+        or "High" or "Overdue" or "WithAttachments" or "Archived";
+
+    public bool IsNotesViewVisible => _filter.CurrentFilter == "Notes";
 
     public bool IsCalendarViewVisible => _filter.CurrentFilter == "Calendar";
 
@@ -117,7 +136,9 @@ public sealed class MainWindowViewModel : ObservableObject
 
     public bool IsDesignConditionViewVisible => _filter.CurrentFilter == "DesignConditions";
 
-    public bool IsWorkspaceFilterVisible => _filter.CurrentFilter is not "WorkHourSummary" and not "DesignConditions" and not "Backup" and not "Settings" and not "About";
+    public bool IsReviewOpinionsViewVisible => _filter.CurrentFilter == "ReviewOpinions";
+
+    public bool IsWorkspaceFilterVisible => IsBoardViewVisible || IsCalendarViewVisible;
 
     public bool IsBackupViewVisible => _filter.CurrentFilter == "Backup";
 
@@ -149,9 +170,14 @@ public sealed class MainWindowViewModel : ObservableObject
     {
         try
         {
+            ReviewOpinions.Invalidate();
             await _databaseService.InitializeAsync();
             WorkHourSummary.Invalidate();
             await _workHourOptions.LoadAsync();
+            if (IsReviewOpinionsViewVisible)
+            {
+                await ReviewOpinions.EnsureLoadedAsync();
+            }
             await _board.InitializeWorkspaceAsync();
             DesignConditions.NotifyDataReset();
             await DesignConditions.EnsureLoadedAsync();
@@ -171,12 +197,14 @@ public sealed class MainWindowViewModel : ObservableObject
     {
         if (e.PropertyName == nameof(WorkspaceFilterState.SearchText))
         {
+            OnPropertyChanged(nameof(SearchText));
             ScheduleSearchRefresh();
             return;
         }
 
         if (e.PropertyName is nameof(WorkspaceFilterState.DateFilterStart) or nameof(WorkspaceFilterState.DateFilterEnd))
         {
+            OnPropertyChanged(e.PropertyName);
             OnPropertyChanged(nameof(HasDateFilter));
             ClearDateFilterCommand.RaiseCanExecuteChanged();
             RefreshAll();
@@ -213,15 +241,18 @@ public sealed class MainWindowViewModel : ObservableObject
 
         _filter.CurrentFilter = filter;
         OnPropertyChanged(nameof(CurrentFilter));
+        OnPropertyChanged(nameof(ActivePage));
         OnPropertyChanged(nameof(IsArchiveFilter));
         _board.CloseSpotlightForNavigation();
         CurrentFilterLabel = filter switch
         {
             "AllTasks" => "全部任务",
+            "Notes" => "备忘录",
             "Today" => "今日任务",
             "Calendar" => "日历",
             "WorkHourSummary" => "人工时汇总",
             "DesignConditions" => "设计条件归档",
+            "ReviewOpinions" => "校核/审核意见",
             "High" => "高优先级",
             "Overdue" => "超期未完成",
             "WithAttachments" => "有附件",
@@ -233,9 +264,11 @@ public sealed class MainWindowViewModel : ObservableObject
         };
 
         OnPropertyChanged(nameof(IsBoardViewVisible));
+        OnPropertyChanged(nameof(IsNotesViewVisible));
         OnPropertyChanged(nameof(IsCalendarViewVisible));
         OnPropertyChanged(nameof(IsWorkHourSummaryViewVisible));
         OnPropertyChanged(nameof(IsDesignConditionViewVisible));
+        OnPropertyChanged(nameof(IsReviewOpinionsViewVisible));
         OnPropertyChanged(nameof(IsWorkspaceFilterVisible));
         OnPropertyChanged(nameof(IsBackupViewVisible));
         OnPropertyChanged(nameof(IsSettingsViewVisible));
@@ -260,6 +293,10 @@ public sealed class MainWindowViewModel : ObservableObject
             else if (filter == "DesignConditions")
             {
                 await DesignConditions.EnsureLoadedAsync();
+            }
+            else if (filter == "ReviewOpinions")
+            {
+                await ReviewOpinions.EnsureLoadedAsync();
             }
         }
         catch (Exception ex)

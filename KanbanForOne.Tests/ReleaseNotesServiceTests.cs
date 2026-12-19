@@ -23,7 +23,13 @@ public sealed class ReleaseNotesServiceTests
     [Fact]
     public void FromAssembly_reads_release_notes_from_project_metadata()
     {
-        var releases = ReleaseNotesService.FromAssembly(typeof(MainWindowViewModel).Assembly);
+        var assembly = typeof(MainWindowViewModel).Assembly;
+        var history = ReleaseNotesService.FromAssembly(assembly);
+        Assert.Equal($"v{assembly.GetName().Version}", history[0].Version);
+        Assert.Equal("2026-12-19", history[0].Date);
+        Assert.Contains(history[0].Items, item => item.Contains("六套配色"));
+        Assert.Contains(history[0].Items, item => item.Contains("设计文件名称"));
+        IReadOnlyList<ReleaseNoteEntry> releases = history.Skip(1).ToArray();
 
         Assert.Equal(15, releases.Count);
         Assert.Equal("v0.5.2.2", releases[0].Version);

@@ -143,11 +143,13 @@ namespace KanbanForOne
 
             if (WindowState == WindowState.Maximized)
             {
+                WindowOutline.Visibility = Visibility.Collapsed;
                 WindowFrame.CornerRadius = new CornerRadius(0);
                 WindowRoot.Clip = null;
                 return;
             }
 
+            WindowOutline.Visibility = Visibility.Visible;
             WindowFrame.CornerRadius = new CornerRadius(12);
             var radius = WindowFrame.CornerRadius.TopLeft;
             WindowRoot.Clip = new RectangleGeometry(
@@ -196,14 +198,16 @@ namespace KanbanForOne
 
         private static Drawing.Icon? LoadTrayIcon()
         {
+            // Request the optical small frame instead of shrinking a taskbar-sized icon.
+            var size = Forms.SystemInformation.SmallIconSize;
             var iconPath = Path.Combine(AppContext.BaseDirectory, "icon", "icon-transparent.ico");
 
             if (File.Exists(iconPath))
             {
-                return new Drawing.Icon(iconPath);
+                return new Drawing.Icon(iconPath, size);
             }
 
-            var resource = Application.GetResourceStream(new Uri("pack://application:,,,/icon/icon-transparent.ico"));
+            var resource = Application.GetResourceStream(new Uri("pack://application:,,,/KanbanForOne;component/icon/icon-transparent.ico"));
 
             if (resource is null)
             {
@@ -211,7 +215,7 @@ namespace KanbanForOne
             }
 
             using var stream = resource.Stream;
-            return new Drawing.Icon(stream);
+            return new Drawing.Icon(stream, size);
         }
 
         private void HideToTray()
@@ -240,6 +244,15 @@ namespace KanbanForOne
 
         private void ExitFromTray()
         {
+            if (_viewModel.ReviewOpinions.HasChanges)
+            {
+                RestoreFromTray();
+                if (!_viewModel.ReviewOpinions.ConfirmDiscardChanges())
+                {
+                    return;
+                }
+            }
+
             _isExitRequested = true;
 
             if (_trayIcon is not null)

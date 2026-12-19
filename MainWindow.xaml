@@ -37,39 +37,38 @@
               PreviewMouseLeftButtonDown="OnWindowRootPreviewMouseLeftButtonDown"
               ClipToBounds="True">
             <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="200" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
 
-                <controls:SideNavControl Grid.Column="0" />
-
-                <Grid Grid.Column="1">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-
-                    <controls:TopNavControl Grid.Row="0" />
-                    <Grid Grid.Row="1">
-                        <controls:BoardView DataContext="{Binding Board}"
-                                            Visibility="{Binding DataContext.IsBoardViewVisible, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibilityConverterEx}}" />
-                        <controls:CalendarView DataContext="{Binding Calendar}"
-                                               Visibility="{Binding DataContext.IsCalendarViewVisible, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibilityConverterEx}}" />
-                        <controls:WorkHourSummaryView Visibility="{Binding IsWorkHourSummaryViewVisible, Converter={StaticResource BooleanToVisibilityConverterEx}}" />
-                        <designConditions:DesignConditionView DataContext="{Binding DesignConditions}"
-                                                              Visibility="{Binding DataContext.IsDesignConditionViewVisible, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibilityConverterEx}}" />
-                        <controls:BackupView DataContext="{Binding Backup}"
-                                             Visibility="{Binding DataContext.IsBackupViewVisible, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibilityConverterEx}}" />
-                        <controls:SettingsView DataContext="{Binding Settings}"
-                                               Visibility="{Binding DataContext.IsSettingsViewVisible, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibilityConverterEx}}" />
-                        <controls:AboutView DataContext="{Binding About}"
-                                            Visibility="{Binding DataContext.IsAboutViewVisible, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibilityConverterEx}}" />
-                    </Grid>
+                <controls:TopNavControl Grid.Row="0" />
+                <Grid Grid.Row="1">
+                    <controls:BoardView DataContext="{Binding Board}"
+                                        Visibility="{Binding DataContext.IsBoardViewVisible, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibilityConverterEx}}" />
+                    <controls:NotesView DataContext="{Binding Board}"
+                                        Visibility="{Binding DataContext.IsNotesViewVisible, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibilityConverterEx}}" />
+                    <controls:CalendarView DataContext="{Binding Calendar}"
+                                           Visibility="{Binding DataContext.IsCalendarViewVisible, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibilityConverterEx}}" />
+                    <controls:WorkHourSummaryView Visibility="{Binding IsWorkHourSummaryViewVisible, Converter={StaticResource BooleanToVisibilityConverterEx}}" />
+                    <designConditions:DesignConditionView DataContext="{Binding DesignConditions}"
+                                                          Visibility="{Binding DataContext.IsDesignConditionViewVisible, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibilityConverterEx}}" />
+                    <controls:ReviewOpinionsView DataContext="{Binding ReviewOpinions}"
+                                                 Visibility="{Binding DataContext.IsReviewOpinionsViewVisible, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibilityConverterEx}}" />
+                    <controls:BackupView DataContext="{Binding Backup}"
+                                         Visibility="{Binding DataContext.IsBackupViewVisible, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibilityConverterEx}}" />
+                    <controls:SettingsView DataContext="{Binding Settings}"
+                                           Visibility="{Binding DataContext.IsSettingsViewVisible, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibilityConverterEx}}" />
+                    <controls:AboutView DataContext="{Binding About}"
+                                        Visibility="{Binding DataContext.IsAboutViewVisible, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibilityConverterEx}}" />
                 </Grid>
             </Grid>
 
             <controls:SpotlightCardControl DataContext="{Binding Board}" Visibility="{Binding IsSpotlightOpen, Converter={StaticResource BooleanToVisibilityConverterEx}}" />
+            <!-- Draw inside the clip so the outline does not change layout or resize hit targets. -->
+            <Border x:Name="WindowOutline" IsHitTestVisible="False"
+                    BorderThickness="1" BorderBrush="{DynamicResource WindowOutlineBrush}"
+                    CornerRadius="{Binding CornerRadius, ElementName=WindowFrame}" />
         </Grid>
     </Border>
 </Window>

@@ -3,6 +3,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
@@ -62,7 +63,7 @@ internal static class PointerInteractionAssertions
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Visible
         };
         var root = new Grid { Margin = new Thickness(16), Background = (Brush)Application.Current.FindResource("AppBackgroundBrush") };
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(130) });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(150) });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(480) });
         root.RowDefinitions.Add(new RowDefinition());
         root.Children.Add(card);
@@ -101,11 +102,13 @@ internal static class PointerInteractionAssertions
             Native.RequireForeground(probeWindowHandle);
             MoveOutsideCards(window);
             var collapsedHeight = card.ActualHeight;
-            var preview = Descendants<MarkdownPreviewControl>(card).Single(control => control.PreviewMaxHeight == 68);
+            var preview = Descendants<MarkdownPreviewControl>(card).Single();
+            Require(!preview.IsVisible && preview.PreviewMaxHeight == 72, "Completed task must start collapsed with room for four lines.");
             Move(card, 28, 16);
             PumpUntil(() => card.IsMouseOver && preview.Visibility == Visibility.Visible, "real pointer entered task");
             Require(card.ActualHeight > collapsedHeight + 40, "Task did not expand after actual pointer entry.");
-            Require(preview.ActualHeight <= 68.1, "Task preview exceeded four rendered lines.");
+            Require(Math.Abs(preview.ActualHeight - 72) < 0.2 && VisibleText(preview).Contains("第四行详情") && !VisibleText(preview).Contains("第五行"),
+                "Task preview must show exactly four rendered lines.");
             Native.RequireForeground(probeWindowHandle);
             Native.MouseLeftDown();
             Native.MouseLeftUp();
@@ -123,10 +126,11 @@ internal static class PointerInteractionAssertions
                     "unfinished task details became visible without hover");
                 window.UpdateLayout();
                 var activePreview = Descendants<MarkdownPreviewControl>(card).Single(control => control.IsVisible);
-                Require(activePreview.ActualHeight > 0 && activePreview.ActualHeight <= 36.1, "Unfinished task must use its original always-visible description size.");
+                Require(Math.Abs(activePreview.ActualHeight - 36) < 0.2, "Unfinished task must always show two lines of the description.");
                 var text = VisibleText(card);
-                Require(text.Contains("优先级 高") && text.Contains("附件 1") && text.Contains("指针验证") && text.Contains(task.DateRangeDisplay),
+                Require(text.Contains(task.Title) && text.Contains("第一行详情") && text.Contains("第二行详情") && text.Contains("指针验证"),
                     "Unfinished task metadata must be visible before actual pointer entry.");
+                VerifyMetadata(card, task);
                 var activeHeight = card.ActualHeight;
                 Move(card, 28, 16);
                 PumpUntil(() => card.IsMouseOver, "real pointer entered unfinished task");
@@ -140,10 +144,20 @@ internal static class PointerInteractionAssertions
                 task.Status = TaskStatus.Done;
                 PumpUntil(() => Math.Abs(card.ActualHeight - collapsedHeight) < 0.2 && !preview.IsVisible,
                     "completed task returned to title-only after a live status change");
-                root.RowDefinitions[0].Height = new GridLength(130);
+                root.RowDefinitions[0].Height = new GridLength(150);
                 PumpFor(40);
             }
-            checks.Add("Todo/Doing/Blocked: live status changes restore description, dates, priority, attachments and tags; actual pointer enter/leave keeps content and height; Done restores title-only");
+            checks.Add("Todo/Doing/Blocked: live status changes restore details, short labels, full accessible names and overdue color; pointer enter/leave keeps content and height; Done restores title-only");
+
+            Require(card.Focus(), "Task card cannot receive keyboard focus.");
+            PumpUntil(() => card.IsKeyboardFocused && preview.IsVisible, "keyboard focus expanded task details");
+            PressKey(probeWindowHandle, 0x0D); // Enter
+            Require(opened == 2, "Enter must open the focused task exactly once.");
+            PressKey(probeWindowHandle, 0x20); // Space
+            Require(opened == 3, "Space must open the focused task exactly once.");
+            Require(textBox.Focus(), "Could not move focus away from the task.");
+            PumpUntil(() => !preview.IsVisible && Math.Abs(card.ActualHeight - collapsedHeight) < 0.2, "task collapsed after focus moved");
+            checks.Add("Keyboard: focus expands the completed task, Enter and Space each open once, losing focus restores height");
 
             var panel = Descendants<CalendarMonthPanel>(viewer).Single();
             var firstDay = (FrameworkElement)panel.Children[3];
@@ -174,6 +188,7 @@ internal static class PointerInteractionAssertions
             Move(card, 28, 16);
             PumpUntil(() => preview.Visibility == Visibility.Visible, "task expanded before drag");
             var dragStarted = false;
+            var openedBeforeDrag = opened;
             var escapeObserved = false;
             card.QueryContinueDrag += (_, e) =>
             {
@@ -200,7 +215,7 @@ internal static class PointerInteractionAssertions
             PumpUntil(() => cancel.IsCompleted, "real drag cancellation", 4000);
             PumpFor(120);
             Require(dragStarted && escapeObserved, "The native drag loop did not observe the Escape cancellation.");
-            Require(opened == 1, "Cancelling a drag accidentally opened the task.");
+            Require(opened == openedBeforeDrag, "Cancelling a drag accidentally opened the task.");
             var cardBorder = (Border)card.FindName("CardBorder");
             Require(Math.Abs(cardBorder.Opacity - 1) < 0.001, "Cancelled drag left a translucent card.");
             Require(!Descendants<Adorner>(window).Any(adorner => adorner.GetType().Name == "DragGhostAdorner"), "Cancelled drag left a drag ghost.");
@@ -228,6 +243,25 @@ internal static class PointerInteractionAssertions
 
     private static string VisibleText(DependencyObject root) => string.Join("\n", Descendants<TextBlock>(root)
         .Where(text => text.IsVisible).Select(text => new TextRange(text.ContentStart, text.ContentEnd).Text));
+
+    private static void VerifyMetadata(TaskCardControl card, TaskItem task)
+    {
+        void Check(string name, string text, string accessibleName, string color)
+        {
+            var label = (TextBlock)card.FindName(name);
+            Require(label.IsVisible && label.ActualWidth > 0 && label.Text == text, $"{name} must show {text}.");
+            Require(AutomationProperties.GetName(label) == accessibleName, $"{name} must expose {accessibleName}.");
+            Require(((SolidColorBrush)label.Foreground).Color == ((SolidColorBrush)card.FindResource(color)).Color,
+                $"{name} must use {color}.");
+        }
+
+        var end = task.EndDate!.Value;
+        var stamp = end.Year == DateTime.Today.Year && task.StartDate!.Value.Year == end.Year
+            ? FormattableString.Invariant($"{end:MM/dd}") : FormattableString.Invariant($"{end:yyyy/MM/dd}");
+        Check("DateLabel", $"{stamp} 超期", task.DateRangeDisplay, "DangerBrush");
+        Check("PriorityLabel", "高", "优先级 高", "TaskCardPrimaryBrush");
+        Check("AttachmentLabel", "1", "附件 1", "TaskCardSecondaryBrush");
+    }
 
     private static void VerifyNativeInputEntries(DatePicker picker, TextBox textBox, IntPtr windowHandle, List<string> checks)
     {

@@ -10,7 +10,7 @@ using TaskStatus = KanbanForOne.Models.TaskStatus;
 namespace KanbanForOne.ViewModels;
 
 /// <summary>
-/// 看板页：任务/备忘的加载与增删改、归档分区、Spotlight 详情弹窗、本地附件。
+/// 看板和备忘录页：任务/备忘的加载与增删改、归档分区、Spotlight 详情弹窗、本地附件。
 /// </summary>
 public sealed class BoardViewModel : ObservableObject
 {
@@ -42,6 +42,8 @@ public sealed class BoardViewModel : ObservableObject
     private string _noteTitleDraft = string.Empty;
     private string _noteContentDraft = string.Empty;
     private string _noteTagsDraft = string.Empty;
+    private NoteColor _noteColorDraft = NoteColor.Butter;
+    private string _noteSearchText = string.Empty;
     private TaskItem? _selectedTask;
     private NoteItem? _selectedNote;
     private TaskItem? _focusedTask;
@@ -88,6 +90,11 @@ public sealed class BoardViewModel : ObservableObject
         {
             if (e.PropertyName == nameof(WorkspaceFilterState.CurrentFilter))
             {
+                if (_filter.CurrentFilter != "Notes")
+                {
+                    NoteSearchText = string.Empty;
+                }
+
                 OnPropertyChanged(nameof(IsArchiveFilter));
                 OnPropertyChanged(nameof(IsArchiveWaitingForSection));
             }
@@ -110,6 +117,7 @@ public sealed class BoardViewModel : ObservableObject
         DeleteNoteCommand = new RelayCommand(DeleteSelectedNoteAsync, _ => ActiveNote is not null);
         SaveTaskCommand = new RelayCommand(SaveSelectedTaskAsync, _ => ActiveTask is not null && HasUnsavedTaskChanges);
         SaveNoteCommand = new RelayCommand(SaveSelectedNoteAsync, _ => ActiveNote is not null && HasUnsavedNoteChanges);
+        ChangeNoteColorCommand = new RelayCommand(ChangeNoteColorAsync, CanChangeNoteColor);
         MoveCardCommand = new RelayCommand(MoveCardAsync);
         AttachFilesCommand = new RelayCommand(AttachFilesAsync);
         PickFilesCommand = new RelayCommand(PickFilesAsync);
@@ -136,6 +144,18 @@ public sealed class BoardViewModel : ObservableObject
     public ObservableCollection<TaskItem> DoneTasks { get; } = new();
 
     public ObservableCollection<NoteItem> Notes { get; } = new();
+
+    public string NoteSearchText
+    {
+        get => _noteSearchText;
+        set
+        {
+            if (SetProperty(ref _noteSearchText, value ?? string.Empty) && _filter.CurrentFilter == "Notes")
+            {
+                RefreshNotes();
+            }
+        }
+    }
 
     public ObservableCollection<ArchiveSection> ArchiveSections { get; } = new();
 
@@ -166,6 +186,8 @@ public sealed class BoardViewModel : ObservableObject
     public RelayCommand SaveTaskCommand { get; }
 
     public RelayCommand SaveNoteCommand { get; }
+
+    public RelayCommand ChangeNoteColorCommand { get; }
 
     public RelayCommand MoveCardCommand { get; }
 
@@ -363,6 +385,18 @@ public sealed class BoardViewModel : ObservableObject
         set
         {
             if (SetProperty(ref _noteTagsDraft, value))
+            {
+                OnNoteDraftChanged();
+            }
+        }
+    }
+
+    public NoteColor NoteColorDraft
+    {
+        get => _noteColorDraft;
+        set
+        {
+            if (SetProperty(ref _noteColorDraft, Enum.IsDefined(value) ? value : NoteColor.Butter))
             {
                 OnNoteDraftChanged();
             }
@@ -587,11 +621,21 @@ public sealed class BoardViewModel : ObservableObject
     public bool HasUnsavedNoteChanges => ActiveNote is not null
         && (!string.Equals(NoteTitleDraft, ActiveNote.Title, StringComparison.Ordinal)
             || !string.Equals(NoteContentDraft, ActiveNote.Content, StringComparison.Ordinal)
-            || !string.Equals(NoteTagsDraft, ActiveNote.TagsDisplay, StringComparison.Ordinal));
+            || !string.Equals(NoteTagsDraft, ActiveNote.TagsDisplay, StringComparison.Ordinal)
+            || NoteColorDraft != ActiveNote.PaperColor);
 
     public int VisibleTaskCount => TodoTasks.Count + DoingTasks.Count + BlockedTasks.Count + DoneTasks.Count;
 
     public int VisibleNoteCount => Notes.Count;
+
+    public bool IncludeNotes => _filter.CurrentFilter is "Notes" or "Archived";
+
+    public int OverdueCount => _allTasks.Count(task => !task.IsArchived && task.IsOverdue);
+
+    private bool HasTaskFilter => _filter.NormalizedSearchText.Length > 0 || _filter.HasDateFilter ||
+        _filter.CurrentFilter is "Today" or "High" or "Overdue" or "WithAttachments";
+
+    public bool ShowEmptyResult => VisibleTaskCount + VisibleNoteCount == 0 && HasTaskFilter;
 
     /// <summary>首次加载：清空工作集、加载归档分区、加载活动任务与备忘。</summary>
     public async Task InitializeWorkspaceAsync()
@@ -708,25 +752,32 @@ public sealed class BoardViewModel : ObservableObject
         CollectionHelper.Replace(BlockedTasks, tasks.Where(task => task.Status == TaskStatus.Blocked));
         CollectionHelper.Replace(DoneTasks, tasks.Where(task => task.Status == TaskStatus.Done));
 
-        var notes = _allNotes
-            .Where(note => note.IsArchived == showArchived)
-            .Where(PassesNoteFilter)
-            .Where(PassesNoteDateFilter)
-            .Where(PassesNoteSearch)
-            .OrderBy(note => note.SortOrder);
+        RefreshNotes();
 
-        CollectionHelper.Replace(
-            Notes,
-            _filter.CurrentFilter is "Board" or "WithAttachments" or "Archived" ? notes : Enumerable.Empty<NoteItem>());
-
+        OnPropertyChanged(nameof(IncludeNotes));
+        OnPropertyChanged(nameof(OverdueCount));
+        OnPropertyChanged(nameof(ShowEmptyResult));
         OnPropertyChanged(nameof(VisibleTaskCount));
-        OnPropertyChanged(nameof(VisibleNoteCount));
         OnPropertyChanged(nameof(IsFocusedTaskAttachmentEmpty));
         OnPropertyChanged(nameof(IsFocusedNoteAttachmentEmpty));
 
         // 归档视图下日历不可见，跳过日历刷新转发，避免无意义的空转；
         // 切出归档视图时 IsArchiveFilter 恢复为 false，日历自动恢复刷新。
         DataChanged?.Invoke(refreshCalendar && !IsArchiveFilter);
+    }
+
+    private void RefreshNotes()
+    {
+        // 活动便签独立检索。只有归档分区内的备忘和任务共用关键词与日期范围。
+        var archived = IsArchiveFilter;
+        var query = archived ? _filter.NormalizedSearchText : NoteSearchText.Trim();
+        var notes = _allNotes
+            .Where(note => note.IsArchived == archived)
+            .Where(note => !archived || PassesNoteDateFilter(note))
+            .Where(note => PassesNoteSearch(note, query))
+            .OrderBy(note => note.SortOrder);
+        CollectionHelper.Replace(Notes, IncludeNotes ? notes : Enumerable.Empty<NoteItem>());
+        OnPropertyChanged(nameof(VisibleNoteCount));
     }
 
     /// <summary>归档页分区列表（主窗口切换视图时调用）。</summary>
@@ -994,8 +1045,9 @@ public sealed class BoardViewModel : ObservableObject
             return;
         }
 
+        NoteSearchText = string.Empty;
         AddNoteToMemory(note);
-        Refresh();
+        Refresh(refreshCalendar: false);
         OpenNote(note, CreateOpenPayload(note, parameter as CardCreatePayload), true);
     }
 
@@ -1091,7 +1143,8 @@ public sealed class BoardViewModel : ObservableObject
 
         var availableWidth = Math.Max(minWidth, hostSize.Width - margin * 2);
         var width = Math.Min(preferredWidth, availableWidth);
-        var height = hostSize.Height * 0.85;
+        // Leave enough room for the body editor below tags and above the attachments on short screens.
+        var height = Math.Max(hostSize.Height * 0.85, Math.Min(720, hostSize.Height - margin * 2));
 
         SpotlightLeft = Math.Max(0, (hostSize.Width - width) / 2);
         SpotlightTop = Math.Max(0, (hostSize.Height - height) / 2);
@@ -1543,9 +1596,23 @@ public sealed class BoardViewModel : ObservableObject
         }
     }
 
+    private ObservableCollection<TaskItem> TaskColumn(TaskStatus status) => status switch
+    {
+        TaskStatus.Todo => TodoTasks,
+        TaskStatus.Doing => DoingTasks,
+        TaskStatus.Blocked => BlockedTasks,
+        TaskStatus.Done => DoneTasks,
+        _ => throw new ArgumentOutOfRangeException(nameof(status))
+    };
+
     private async Task MoveTaskToColumnAsync(TaskItem task, KanbanColumnKind targetColumn, int targetIndex)
     {
-        var sourceStatus = task.Status;
+        var originalIndex = TaskColumn(task.Status).IndexOf(task);
+        if (originalIndex < 0 || !_allTasks.Contains(task))
+        {
+            return;
+        }
+
         var targetStatus = targetColumn switch
         {
             KanbanColumnKind.Todo => TaskStatus.Todo,
@@ -1554,124 +1621,151 @@ public sealed class BoardViewModel : ObservableObject
             KanbanColumnKind.Done => TaskStatus.Done,
             _ => task.Status
         };
+        var lane = TaskColumn(targetStatus);
+        var sameColumn = task.Status == targetStatus;
+        var insertIndex = Math.Clamp(targetIndex, 0, lane.Count);
+        if (sameColumn && insertIndex > originalIndex) insertIndex--;
+        if (sameColumn && insertIndex == originalIndex) return;
+
+        var orders = PlanTaskOrders(task, targetStatus, originalIndex, insertIndex);
         var oldTaskState = TaskPersistenceState.From(task);
-
-        var currentList = _allTasks
-            .Where(item => !item.IsArchived && item.Status == targetStatus)
-            .OrderBy(item => item.SortOrder)
-            .ToList();
-        var originalIndex = currentList.FindIndex(item => item.Id == task.Id);
-        var insertIndex = targetIndex;
-
-        if (task.Status == targetStatus && originalIndex >= 0 && insertIndex > originalIndex)
-        {
-            insertIndex--;
-        }
-
-        currentList.RemoveAll(item => item.Id == task.Id);
-        insertIndex = Math.Clamp(insertIndex, 0, currentList.Count);
-
+        var changed = orders.Where(pair => pair.Key.SortOrder != pair.Value)
+            .ToDictionary(pair => pair.Key, pair => pair.Key.SortOrder);
         _isLoading = true;
-        task.Status = targetStatus;
-        currentList.Insert(insertIndex, task);
-
-        var sourceList = sourceStatus == targetStatus
-            ? new List<TaskItem>()
-            : _allTasks
-                .Where(item => !item.IsArchived && item.Status == sourceStatus && item.Id != task.Id)
-                .OrderBy(item => item.SortOrder)
-                .ToList();
-        var affectedItems = currentList.Concat(sourceList).DistinctBy(item => item.Id).ToArray();
-        var oldSortOrders = affectedItems.ToDictionary(item => item.Id, item => item.SortOrder);
-
-        for (var index = 0; index < currentList.Count; index++)
+        try
         {
-            currentList[index].SortOrder = index;
+            task.Status = targetStatus;
+            foreach (var item in changed.Keys) item.SortOrder = orders[item];
+        }
+        finally
+        {
+            _isLoading = false;
         }
 
-        for (var index = 0; index < sourceList.Count; index++)
+        if (sameColumn)
         {
-            sourceList[index].SortOrder = index;
+            lane.Move(originalIndex, insertIndex);
+            DataChanged?.Invoke(task.Status != TaskStatus.Done &&
+                changed.Keys.Any(item => item.StartDate.HasValue || item.EndDate.HasValue));
         }
-
-        _isLoading = false;
-        Refresh();
+        else
+        {
+            Refresh();
+        }
 
         try
         {
-            await _taskRepository.UpsertRangeAsync(affectedItems);
+            await _taskRepository.SaveMoveAsync(sameColumn ? null : task, changed.Keys);
             _notifications.Notify("任务顺序已更新");
         }
         catch (Exception ex)
         {
             _isLoading = true;
-            oldTaskState.Restore(task);
-
-            foreach (var item in affectedItems)
+            try
             {
-                if (oldSortOrders.TryGetValue(item.Id, out var sortOrder))
-                {
-                    item.SortOrder = sortOrder;
-                }
+                oldTaskState.Restore(task);
+                foreach (var (item, order) in changed) item.SortOrder = order;
             }
-
-            _isLoading = false;
+            finally
+            {
+                _isLoading = false;
+            }
             Refresh();
             _notifications.Notify($"更新任务顺序失败：{ex.Message}");
         }
     }
 
-    private async Task MoveNoteAsync(NoteItem note, int targetIndex)
+    private Dictionary<TaskItem, int> PlanTaskOrders(TaskItem task, TaskStatus targetStatus,
+        int originalIndex, int insertIndex)
     {
-        var oldNoteState = NotePersistenceState.From(note);
-        var currentList = _allNotes
-            .Where(item => !item.IsArchived)
-            .OrderBy(item => item.SortOrder)
-            .ToList();
-        var originalIndex = currentList.FindIndex(item => item.Id == note.Id);
-        var insertIndex = targetIndex;
-
-        if (originalIndex >= 0 && insertIndex > originalIndex)
+        var sameColumn = task.Status == targetStatus;
+        var lane = TaskColumn(targetStatus);
+        // 常规同列拖动直接复用已排好的列，不重排全量数据。
+        IEnumerable<TaskItem> ordered = lane;
+        if (!sameColumn || HasTaskFilter)
         {
-            insertIndex--;
+            var full = _allTasks.Where(item => !item.IsArchived && item.Status == targetStatus)
+                .OrderBy(item => item.SortOrder).ToList();
+            if (!sameColumn)
+            {
+                // 拖放坐标属于可见列。以相邻可见卡为锚，没有可见卡时追加到整列末尾。
+                var index = lane.Count == 0 ? full.Count
+                    : insertIndex == lane.Count ? full.IndexOf(lane[^1]) + 1
+                    : full.IndexOf(lane[insertIndex]);
+                full.Insert(index, task);
+            }
+            ordered = full;
         }
 
-        currentList.RemoveAll(item => item.Id == note.Id);
-        insertIndex = Math.Clamp(insertIndex, 0, currentList.Count);
-        var affectedItems = currentList.Append(note).DistinctBy(item => item.Id).ToArray();
-        var oldSortOrders = affectedItems.ToDictionary(item => item.Id, item => item.SortOrder);
-
-        _isLoading = true;
-        currentList.Insert(insertIndex, note);
-
-        for (var index = 0; index < currentList.Count; index++)
+        // 保留已有间距，仅在插入或旧排序号重复时向后让位。源列移出后无需重新编号。
+        var orders = new Dictionary<TaskItem, int>();
+        int next = 0;
+        foreach (var item in ordered)
         {
-            currentList[index].SortOrder = index;
+            var order = !sameColumn && item == task ? next : Math.Max(next, item.SortOrder);
+            if (order != item.SortOrder) orders[item] = order;
+            next = order + 1;
+        }
+        if (sameColumn)
+        {
+            // 只轮换可见卡占用的排序号，筛选隐藏的卡片保留原位。
+            int Slot(int index) => orders.GetValueOrDefault(lane[index], lane[index].SortOrder);
+            var destination = Slot(insertIndex);
+            var step = Math.Sign(originalIndex - insertIndex);
+            for (int i = insertIndex; i != originalIndex; i += step)
+                orders[lane[i]] = Slot(i + step);
+            orders[task] = destination;
+        }
+        return orders;
+    }
+
+    private async Task MoveNoteAsync(NoteItem note, int targetIndex)
+    {
+        // 搜索结果不是完整排序，不能用其索引重排全部便签。
+        if (_filter.CurrentFilter != "Notes" || !string.IsNullOrWhiteSpace(NoteSearchText))
+        {
+            return;
+        }
+
+        var originalIndex = Notes.IndexOf(note);
+        if (originalIndex < 0 || !_allNotes.Contains(note))
+        {
+            return;
+        }
+
+        // 拖放位置表示移除原卡前的插入间隙。一次 Move 可保留其余便签的控件和动画。
+        var insertIndex = Math.Clamp(targetIndex > originalIndex ? targetIndex - 1 : targetIndex, 0, Notes.Count - 1);
+        if (originalIndex == insertIndex)
+        {
+            return;
+        }
+
+        Notes.Move(originalIndex, insertIndex);
+        var changed = Notes.Where((item, index) => item.SortOrder != index)
+            .ToDictionary(item => item, item => item.SortOrder);
+        _isLoading = true;
+        for (var index = 0; index < Notes.Count; index++)
+        {
+            Notes[index].SortOrder = index;
         }
 
         _isLoading = false;
-        Refresh();
 
         try
         {
-            await _noteRepository.UpsertRangeAsync(currentList);
+            await _noteRepository.UpsertRangeAsync(changed.Keys);
             _notifications.Notify("备忘顺序已更新");
         }
         catch (Exception ex)
         {
             _isLoading = true;
-            oldNoteState.Restore(note);
-
-            foreach (var item in affectedItems)
+            foreach (var (item, sortOrder) in changed)
             {
-                if (oldSortOrders.TryGetValue(item.Id, out var sortOrder))
-                {
-                    item.SortOrder = sortOrder;
-                }
+                item.SortOrder = sortOrder;
             }
 
             _isLoading = false;
-            Refresh();
+            RefreshNotes();
             _notifications.Notify($"更新备忘顺序失败：{ex.Message}");
         }
     }
@@ -2057,15 +2151,6 @@ public sealed class BoardViewModel : ObservableObject
         return startDate <= today && today <= endDate;
     }
 
-    private bool PassesNoteFilter(NoteItem note)
-    {
-        return _filter.CurrentFilter switch
-        {
-            "WithAttachments" => note.AttachmentCount > 0,
-            _ => true
-        };
-    }
-
     private bool PassesTaskDateFilter(TaskItem task)
     {
         if (!_filter.HasDateFilter)
@@ -2138,14 +2223,13 @@ public sealed class BoardViewModel : ObservableObject
             || task.Attachments.Any(attachment => attachment.OriginalFileName.Contains(query, StringComparison.OrdinalIgnoreCase));
     }
 
-    private bool PassesNoteSearch(NoteItem note)
+    private static bool PassesNoteSearch(NoteItem note, string query)
     {
-        if (string.IsNullOrWhiteSpace(_filter.NormalizedSearchText))
+        if (query.Length == 0)
         {
             return true;
         }
 
-        var query = _filter.NormalizedSearchText;
         return note.Title.Contains(query, StringComparison.OrdinalIgnoreCase)
             || note.Content.Contains(query, StringComparison.OrdinalIgnoreCase)
             || note.Tags.Any(tag => tag.Contains(query, StringComparison.OrdinalIgnoreCase))
@@ -2314,6 +2398,39 @@ public sealed class BoardViewModel : ObservableObject
         }
     }
 
+    private bool CanChangeNoteColor(object? parameter) =>
+        _isInitialized && !_isLoading && _filter.CurrentFilter == "Notes" && !IsSpotlightOpen
+        && parameter is (NoteItem note, NoteColor color) && !note.IsArchived && _allNotes.Contains(note)
+        && Enum.IsDefined(color) && note.PaperColor != color;
+
+    private async Task ChangeNoteColorAsync(object? parameter)
+    {
+        if (parameter is not (NoteItem note, NoteColor color))
+        {
+            return;
+        }
+
+        var oldColor = note.PaperColor;
+        var oldUpdatedAt = note.UpdatedAt;
+        // 纸色不影响便签墙的检索与顺序，只更新当前纸张，不重新布局整面墙。
+        _isLoading = true;
+        try
+        {
+            note.PaperColor = color;
+            await _noteRepository.UpsertAsync(note);
+        }
+        catch (Exception ex)
+        {
+            note.PaperColor = oldColor;
+            note.UpdatedAt = oldUpdatedAt;
+            _notifications.Notify($"保存便签颜色失败：{ex.Message}");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
     private async Task SaveSelectedNoteAsync()
     {
         if (ActiveNote is null)
@@ -2325,14 +2442,22 @@ public sealed class BoardViewModel : ObservableObject
         var oldTitle = note.Title;
         var oldContent = note.Content;
         var oldTags = note.TagsDisplay;
+        var oldColor = note.PaperColor;
         var oldUpdatedAt = note.UpdatedAt;
 
         try
         {
             _isLoading = true;
-            note.Title = string.IsNullOrWhiteSpace(NoteTitleDraft) ? "未命名备忘" : NoteTitleDraft.Trim();
+            if (NoteTitleDraft != oldTitle)
+            {
+                note.Title = string.IsNullOrWhiteSpace(NoteTitleDraft) ? "未命名备忘" : NoteTitleDraft.Trim();
+            }
             note.Content = NoteContentDraft;
-            note.TagsDisplay = NoteTagsDraft;
+            if (NoteTagsDraft != oldTags)
+            {
+                note.TagsDisplay = NoteTagsDraft;
+            }
+            note.PaperColor = NoteColorDraft;
             await _noteRepository.UpsertAsync(note);
             _isLoading = false;
 
@@ -2345,7 +2470,11 @@ public sealed class BoardViewModel : ObservableObject
         {
             note.Title = oldTitle;
             note.Content = oldContent;
-            note.TagsDisplay = oldTags;
+            if (note.TagsDisplay != oldTags)
+            {
+                note.TagsDisplay = oldTags;
+            }
+            note.PaperColor = oldColor;
             note.UpdatedAt = oldUpdatedAt;
             _isLoading = false;
             Refresh(refreshCalendar: false);
@@ -2456,9 +2585,11 @@ public sealed class BoardViewModel : ObservableObject
         _noteTitleDraft = note.Title;
         _noteContentDraft = note.Content;
         _noteTagsDraft = note.TagsDisplay;
+        _noteColorDraft = note.PaperColor;
         OnPropertyChanged(nameof(NoteTitleDraft));
         OnPropertyChanged(nameof(NoteContentDraft));
         OnPropertyChanged(nameof(NoteTagsDraft));
+        OnPropertyChanged(nameof(NoteColorDraft));
         OnPropertyChanged(nameof(HasUnsavedNoteChanges));
         RaiseNoteActionCanExecuteChanged();
     }
@@ -2468,9 +2599,11 @@ public sealed class BoardViewModel : ObservableObject
         _noteTitleDraft = string.Empty;
         _noteContentDraft = string.Empty;
         _noteTagsDraft = string.Empty;
+        _noteColorDraft = NoteColor.Butter;
         OnPropertyChanged(nameof(NoteTitleDraft));
         OnPropertyChanged(nameof(NoteContentDraft));
         OnPropertyChanged(nameof(NoteTagsDraft));
+        OnPropertyChanged(nameof(NoteColorDraft));
         OnPropertyChanged(nameof(HasUnsavedNoteChanges));
         RaiseNoteActionCanExecuteChanged();
     }
@@ -2526,20 +2659,6 @@ public sealed class BoardViewModel : ObservableObject
             task.SortOrder = SortOrder;
             task.UpdatedAt = UpdatedAt;
             task.CompletedAt = CompletedAt;
-        }
-    }
-
-    private readonly record struct NotePersistenceState(int SortOrder, DateTime UpdatedAt)
-    {
-        public static NotePersistenceState From(NoteItem note)
-        {
-            return new NotePersistenceState(note.SortOrder, note.UpdatedAt);
-        }
-
-        public void Restore(NoteItem note)
-        {
-            note.SortOrder = SortOrder;
-            note.UpdatedAt = UpdatedAt;
         }
     }
 }

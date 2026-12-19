@@ -14,6 +14,12 @@ public sealed class TaskStatusBrushConverter : IValueConverter
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
         var role = parameter as string;
+        if (role == "Tab" && value is TaskStatus phase && phase != TaskStatus.Done)
+            return ThemeService.GetBrush($"Task{phase}TabBrush", "#B9CEE7");
+        if (role is "Title" or "TagBackground" && value is TaskStatus status)
+        {
+            return ThemeService.GetBrush($"Task{status}{role}Brush", role == "Title" ? "#2F3E51" : "#F0F3F7");
+        }
         if (role == "Border")
         {
             return value switch
@@ -26,11 +32,7 @@ public sealed class TaskStatusBrushConverter : IValueConverter
         }
 
         if (role == "Secondary")
-        {
-            return value is TaskStatus.Blocked
-                ? ThemeService.GetBrush("BlockedCardSecondaryBrush", "#626D67")
-                : ThemeService.GetBrush("TextSecondaryBrush", "#65716C");
-        }
+            return ThemeService.GetBrush("TaskCardSecondaryBrush", "#526174");
 
         return value switch
         {
@@ -109,10 +111,9 @@ public sealed class TaskPriorityBrushConverter : IValueConverter
     {
         return value switch
         {
-            TaskPriority.High => ThemeService.GetBrush("DangerBrush", "#A34F59"),
-            TaskPriority.Medium => ThemeService.GetBrush("PriorityMediumBrush", "#927039"),
-            TaskPriority.Low => ThemeService.GetBrush("TextSecondaryBrush", "#65716C"),
-            _ => ThemeService.GetBrush("TextSecondaryBrush", "#65716C")
+            TaskPriority.High => ThemeService.GetBrush("TaskCardPrimaryBrush", "#2F3E51"),
+            TaskPriority.Medium => ThemeService.GetBrush("PriorityMediumBrush", "#435468"),
+            _ => ThemeService.GetBrush("TaskCardSecondaryBrush", "#526174")
         };
     }
 
@@ -174,9 +175,9 @@ public sealed class TaskPreviewSegmentBrushConverter : IValueConverter
             },
             TaskPriority.High => role switch
             {
-                "Border" => ("DangerBorderBrush", "#EBD4D3"),
-                "Foreground" => ("DangerBrush", "#A34F59"),
-                _ => ("DangerTintBrush", "#F8ECEB")
+                "Border" => ("BorderBrushSoft", "#DDE4EB"),
+                "Foreground" => ("TextPrimaryBrush", "#2F3E51"),
+                _ => ("SelectedBackgroundBrush", "#E7F2FC")
             },
             TaskPriority.Medium => role switch
             {
@@ -244,7 +245,7 @@ public sealed class DoneForegroundConverter : IValueConverter
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
         return value is TaskStatus.Done
-            ? ThemeService.GetBrush("TextSecondaryBrush", "#65716C")
+            ? ThemeService.GetBrush("TaskDoneAccentBrush", "#28694D")
             : ThemeService.GetBrush("TextPrimaryBrush", "#283D38");
     }
 
@@ -334,8 +335,10 @@ public sealed class FilterSelectedBackgroundConverter : IMultiValueConverter
 {
     public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
     {
-        var currentFilter = values.ElementAtOrDefault(0) as string;
-        var buttonFilter = values.ElementAtOrDefault(1) as string;
+        var currentFilter = values.ElementAtOrDefault(0);
+        var buttonFilter = values.ElementAtOrDefault(1);
+        var isSelected = currentFilter is not null && currentFilter != DependencyProperty.UnsetValue && Equals(currentFilter, buttonFilter);
+        if (parameter is "IsSelected") return isSelected;
 
         var selectedBrush = "#DDE3EB";
         var normalBrush = "#00FFFFFF";
@@ -347,7 +350,7 @@ public sealed class FilterSelectedBackgroundConverter : IMultiValueConverter
             normalBrush = parts.ElementAtOrDefault(1) ?? normalBrush;
         }
 
-        return string.Equals(currentFilter, buttonFilter, StringComparison.Ordinal)
+        return isSelected
             ? BrushFrom(selectedBrush)
             : BrushFrom(normalBrush);
     }
