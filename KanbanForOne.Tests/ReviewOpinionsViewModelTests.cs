@@ -64,6 +64,7 @@ public sealed class ReviewOpinionsViewModelTests : IAsyncLifetime
         var saved = Assert.Single(_vm.Opinions);
         Assert.Equal("P101", saved.ProjectNumber);
         Assert.Equal("管道", saved.Discipline);
+        Assert.Equal(DateTime.Today, saved.ReviewDate);
         Assert.Empty(saved.DesignFileName);
         Assert.Equal("调整标高\r\n补充尺寸", saved.Content);
         AssertBlankForm();
@@ -80,6 +81,40 @@ public sealed class ReviewOpinionsViewModelTests : IAsyncLifetime
         Assert.Equal(saved.Id, updated.Id);
         Assert.Equal("审核", updated.Role);
         Assert.Equal(saved.Content, updated.Content);
+        AssertBlankForm();
+    }
+
+    [Fact]
+    public async Task Review_date_is_required_and_can_be_corrected_independently_of_creation_time()
+    {
+        AssertBlankForm();
+        var reviewDay = new DateTime(2024, 2, 29);
+        _vm.ReviewDate = reviewDay.AddHours(14);
+        Assert.True(_vm.HasChanges);
+        Assert.False(_vm.ConfirmDiscardChanges());
+        await _vm.EnsureLoadedAsync();
+        Assert.Equal(reviewDay, _vm.ReviewDate);
+        await AddAsync("P01", "管道", "审核", "复查标高");
+        AssertBlankForm();
+
+        var saved = Assert.Single(await _repository.GetAllAsync());
+        Assert.Equal(reviewDay, saved.ReviewDate);
+        _vm.OpenCommand.Execute(saved);
+        Assert.Equal(reviewDay, _vm.ReviewDate);
+        Assert.False(_vm.HasChanges);
+        _vm.ReviewDate = null;
+        Assert.Equal("请选择校审日期", _vm.SaveHint);
+        Assert.False(_vm.SaveCommand.CanExecute(null));
+        await _vm.SaveAsync();
+        Assert.Equal(saved, Assert.Single(await _repository.GetAllAsync()));
+
+        _vm.ReviewDate = reviewDay.AddDays(-1);
+        Assert.True(_vm.SaveCommand.CanExecute(null));
+        await _vm.SaveAsync();
+        var corrected = Assert.Single(await _repository.GetAllAsync());
+        Assert.Equal(saved.Id, corrected.Id);
+        Assert.Equal(saved.CreatedAt, corrected.CreatedAt);
+        Assert.Equal(reviewDay.AddDays(-1), corrected.ReviewDate);
         AssertBlankForm();
     }
 
@@ -313,6 +348,7 @@ public sealed class ReviewOpinionsViewModelTests : IAsyncLifetime
         Assert.False(_vm.HasChanges);
         Assert.Empty(_vm.ProjectNumber);
         Assert.Empty(_vm.Discipline);
+        Assert.Equal(DateTime.Today, _vm.ReviewDate);
         Assert.Empty(_vm.DesignFileName);
         Assert.Empty(_vm.Content);
         Assert.Equal("校核", _vm.Role);
@@ -325,7 +361,7 @@ public sealed class ReviewOpinionsViewModelTests : IAsyncLifetime
         public bool Confirm(string title, string message, string confirmText) => Accept;
         public ArchiveSectionDialogResult? PickArchiveSection(IEnumerable<ArchiveSection> sections, ArchiveSection defaultSection) => null;
         public ArchiveSectionDialogResult? PickExistingArchiveSection(IEnumerable<ArchiveSection> sections, ArchiveSection? selectedSection) => null;
-        public WorkHourEntryDialogResult? EditWorkHourEntry(WorkHourEntry? entry, DateTime defaultDate, IReadOnlyList<string> disciplines, IReadOnlyList<string> workActivities) => null;
+        public WorkHourEntryDialogResult? EditWorkHourEntry(WorkHourEntry? entry, DateTime defaultDate, IReadOnlyList<string> disciplines, IReadOnlyList<string> workActivities, bool startInEditMode = false) => null;
         public DesignConditionEditorAction ShowDesignConditionEditor(DesignConditionEditorViewModel editor, DesignConditionAttachmentStorageService storage) => DesignConditionEditorAction.None;
     }
 }

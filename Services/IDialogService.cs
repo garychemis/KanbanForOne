@@ -20,8 +20,13 @@ public interface IDialogService
     /// <summary>从现有归档分区中选择，返回 null 表示取消。</summary>
     ArchiveSectionDialogResult? PickExistingArchiveSection(IEnumerable<ArchiveSection> sections, ArchiveSection? selectedSection);
 
-    /// <summary>人工时录入/编辑对话框，返回 null 表示取消。</summary>
-    WorkHourEntryDialogResult? EditWorkHourEntry(WorkHourEntry? entry, DateTime defaultDate, IReadOnlyList<string> disciplines, IReadOnlyList<string> workActivities);
+    /// <summary>已有人工时默认先预览，可指定直接编辑。返回 null 表示取消。</summary>
+    WorkHourEntryDialogResult? EditWorkHourEntry(
+        WorkHourEntry? entry,
+        DateTime defaultDate,
+        IReadOnlyList<string> disciplines,
+        IReadOnlyList<string> workActivities,
+        bool startInEditMode = false);
 
     /// <summary>设计条件编辑器对话框，返回用户动作。</summary>
     DesignConditionEditorAction ShowDesignConditionEditor(DesignConditionEditorViewModel editor, DesignConditionAttachmentStorageService storage);

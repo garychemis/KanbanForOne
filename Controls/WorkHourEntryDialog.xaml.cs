@@ -12,18 +12,21 @@ public partial class WorkHourEntryDialog : Window
 {
     private readonly WorkHourEntry? _sourceEntry;
     private readonly bool _isNew;
+    private readonly bool _startInEditMode;
     private bool _isEditing;
     private bool _allowClose;
 
-    private WorkHourEntryDialog(
+    internal WorkHourEntryDialog(
         WorkHourEntry? entry,
         DateTime defaultDate,
         IReadOnlyList<string> disciplines,
-        IReadOnlyList<string> workActivities)
+        IReadOnlyList<string> workActivities,
+        bool startInEditMode = false)
     {
         InitializeComponent();
         _sourceEntry = entry;
         _isNew = entry is null;
+        _startInEditMode = startInEditMode;
 
         DisciplineComboBox.ItemsSource = disciplines;
         ActivityComboBox.ItemsSource = workActivities;
@@ -38,7 +41,7 @@ public partial class WorkHourEntryDialog : Window
         {
             PopulatePreview(entry);
             PopulateDraft(entry);
-            SetEditing(false);
+            SetEditing(startInEditMode);
         }
 
         Loaded += (_, _) =>
@@ -58,9 +61,10 @@ public partial class WorkHourEntryDialog : Window
         WorkHourEntry? entry,
         DateTime defaultDate,
         IReadOnlyList<string> disciplines,
-        IReadOnlyList<string> workActivities)
+        IReadOnlyList<string> workActivities,
+        bool startInEditMode = false)
     {
-        var dialog = new WorkHourEntryDialog(entry, defaultDate, disciplines, workActivities);
+        var dialog = new WorkHourEntryDialog(entry, defaultDate, disciplines, workActivities, startInEditMode);
         if (owner is not null)
         {
             dialog.Owner = owner;
@@ -124,7 +128,7 @@ public partial class WorkHourEntryDialog : Window
 
     private void OnCancelEditClick(object sender, RoutedEventArgs e)
     {
-        if (_isNew)
+        if (_isNew || _startInEditMode)
         {
             CloseAllowed();
             return;

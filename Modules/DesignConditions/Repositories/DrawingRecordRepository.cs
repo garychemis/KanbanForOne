@@ -8,27 +8,17 @@ namespace KanbanForOne.Modules.DesignConditions.Repositories;
 
 public sealed class DrawingRecordRepository(DesignConditionDatabaseService database)
 {
-    private const string SelectSql = """
-        SELECT Id, ProjectNumber, Discipline, Responsibility, DrawingSizes, DrawingCounts, CreatedAt, UpdatedAt
-        FROM DrawingRecords
-        """;
-
     public async Task<IReadOnlyList<DrawingRecord>> GetAllAsync()
     {
         await using var connection = database.CreateConnection();
         await connection.OpenAsync();
-        await using var command = connection.CreateCommand();
-        command.CommandText = SelectSql + " ORDER BY UpdatedAt DESC, Id";
-        await using var reader = await command.ExecuteReaderAsync();
-        var records = new List<DrawingRecord>();
-        while (await reader.ReadAsync()) records.Add(ReadRecord(reader));
-        return records;
+        return DrawingRecordData.Read(connection, DesignConditionDatabaseService.CurrentSchemaVersion).ToArray();
     }
 
     public async Task SaveAsync(DrawingRecord record)
     {
         if (record.Id == Guid.Empty) throw new ArgumentException("图纸量记录编号不能为空。", nameof(record));
-        if (!record.TryValidate(out var storage, out var error)) throw new ArgumentException(error, nameof(record));
+        if (!record.TryValidate(out var error)) throw new ArgumentException(error, nameof(record));
 
         await using var connection = database.CreateConnection();
         await connection.OpenAsync();
@@ -36,12 +26,13 @@ public sealed class DrawingRecordRepository(DesignConditionDatabaseService datab
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            INSERT INTO DrawingRecords (Id, ProjectNumber, Discipline, Responsibility, DrawingSizes, DrawingCounts, CreatedAt, UpdatedAt)
-            VALUES ($id, $project, $discipline, $responsibility, $sizes, $counts, $createdAt, $updatedAt)
+            INSERT INTO DrawingRecords (Id, Year, ProjectNumber, Discipline, Responsibility, CreatedAt, UpdatedAt)
+            VALUES ($id, $year, $project, $discipline, $responsibility, $createdAt, $updatedAt)
             ON CONFLICT(Id) DO UPDATE SET
-                ProjectNumber = excluded.ProjectNumber, Discipline = excluded.Discipline,
-                Responsibility = excluded.Responsibility, DrawingSizes = excluded.DrawingSizes,
-                DrawingCounts = excluded.DrawingCounts, UpdatedAt = excluded.UpdatedAt;
+                Year = excluded.Year, ProjectNumber = excluded.ProjectNumber, Discipline = excluded.Discipline,
+                Responsibility = excluded.Responsibility, UpdatedAt = excluded.UpdatedAt;
+
+            DELETE FROM DrawingRecordLines WHERE RecordId = $id;
 
             INSERT OR IGNORE INTO DesignConditionOptions (Id, OptionType, Value, SortOrder, CreatedAt)
             VALUES ($optionId, 'Discipline', $discipline, 1000, $updatedAt);
@@ -50,12 +41,12 @@ public sealed class DrawingRecordRepository(DesignConditionDatabaseService datab
         command.Parameters.AddWithValue("$project", WorkHourValueConverter.NormalizeProjectNumber(record.ProjectNumber));
         command.Parameters.AddWithValue("$discipline", record.Discipline.Trim());
         command.Parameters.AddWithValue("$responsibility", record.Responsibility);
-        command.Parameters.AddWithValue("$sizes", storage.DrawingSizes);
-        command.Parameters.AddWithValue("$counts", storage.DrawingCounts);
+        command.Parameters.AddWithValue("$year", record.Year);
         command.Parameters.AddWithValue("$createdAt", SqliteMapper.DbDate(record.CreatedAt));
         command.Parameters.AddWithValue("$updatedAt", SqliteMapper.DbDate(record.UpdatedAt));
         command.Parameters.AddWithValue("$optionId", Guid.NewGuid().ToString());
         await command.ExecuteNonQueryAsync();
+        await DrawingRecordData.InsertLinesAsync(connection, transaction, record);
         await transaction.CommitAsync();
     }
 
@@ -69,43 +60,27 @@ public sealed class DrawingRecordRepository(DesignConditionDatabaseService datab
         await command.ExecuteNonQueryAsync();
     }
 
-    internal static void ValidateSnapshot(SqliteConnection connection)
+    internal static void ValidateSnapshot(SqliteConnection connection, int schemaVersion)
     {
         using var command = connection.CreateCommand();
-        command.CommandText = DesignConditionDatabaseService.DrawingRecordSchemaSql;
+        command.CommandText = DesignConditionDatabaseService.DrawingSchemaSql(schemaVersion);
         if (Convert.ToInt32(command.ExecuteScalar()) != 1)
             throw new InvalidDataException("备份数据库的图纸量记录表结构不完整。");
+        if (schemaVersion >= 7)
+        {
+            command.CommandText = "PRAGMA foreign_key_check(DrawingRecordLines)";
+            if (command.ExecuteScalar() is not null)
+                throw new InvalidDataException("备份数据库含有无所属记录的图纸明细。");
+        }
 
-        // 与实际加载共用校验逻辑，在替换本机数据前拦截无法读取的记录。
-        command.CommandText = SelectSql;
-        using var reader = command.ExecuteReader();
         try
         {
-            while (reader.Read()) ReadRecord(reader);
+            // 完整读取每条记录和明细，避免恢复后才发现残缺的数据。
+            foreach (var _ in DrawingRecordData.Read(connection, schemaVersion)) { }
         }
         catch (FormatException ex)
         {
             throw new InvalidDataException("备份数据库的图纸量记录时间无效。", ex);
         }
-    }
-
-    private static DrawingRecord ReadRecord(SqliteDataReader reader)
-    {
-        if (!Guid.TryParse(reader.GetString(0), out var id) || id == Guid.Empty)
-            throw new InvalidDataException("图纸量记录编号无效。");
-        if (!DesignConditionDrawingCodec.TryParse(reader.GetString(4), reader.GetString(5), out var specs, out var error))
-            throw new InvalidDataException($"图纸量记录 {id} 无效：{error}");
-        var record = new DrawingRecord
-        {
-            Id = id,
-            ProjectNumber = reader.GetString(1),
-            Discipline = reader.GetString(2),
-            Responsibility = reader.GetString(3),
-            DrawingSpecifications = specs,
-            CreatedAt = SqliteMapper.ReadDate(reader, 6),
-            UpdatedAt = SqliteMapper.ReadDate(reader, 7)
-        };
-        if (!record.TryValidate(out _, out error)) throw new InvalidDataException($"图纸量记录 {id} 无效：{error}");
-        return record;
     }
 }

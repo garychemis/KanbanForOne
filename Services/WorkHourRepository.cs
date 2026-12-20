@@ -15,7 +15,6 @@ public sealed class WorkHourRepository
 
     public async Task<IReadOnlyList<WorkHourEntry>> GetByDateAsync(DateTime date)
     {
-        var entries = new List<WorkHourEntry>();
         await using var connection = _database.CreateConnection();
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
@@ -27,14 +26,7 @@ public sealed class WorkHourRepository
             ORDER BY CreatedAt, Id
             """;
         command.Parameters.AddWithValue("$workDate", DbDate(date));
-
-        await using var reader = await command.ExecuteReaderAsync();
-        while (await reader.ReadAsync())
-        {
-            entries.Add(ReadEntry(reader));
-        }
-
-        return entries;
+        return await ReadEntriesAsync(command);
     }
 
     public async Task<int> GetTotalUnitsByDateAsync(DateTime date, Guid? excludeId = null)
@@ -89,7 +81,6 @@ public sealed class WorkHourRepository
     public async Task<IReadOnlyList<WorkHourEntry>> GetByDateRangeAsync(DateTime startDate, DateTime endDate)
     {
         ValidateDateRange(startDate, endDate);
-        var entries = new List<WorkHourEntry>();
         await using var connection = _database.CreateConnection();
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
@@ -102,14 +93,32 @@ public sealed class WorkHourRepository
             """;
         command.Parameters.AddWithValue("$startDate", DbDate(startDate));
         command.Parameters.AddWithValue("$endDate", DbDate(endDate));
+        return await ReadEntriesAsync(command);
+    }
 
-        await using var reader = await command.ExecuteReaderAsync();
-        while (await reader.ReadAsync())
-        {
-            entries.Add(ReadEntry(reader));
-        }
-
-        return entries;
+    public async Task<IReadOnlyList<WorkHourEntry>> GetBySummaryAsync(
+        DateTime startDate, DateTime endDate, WorkHourSummaryItem summary)
+    {
+        ArgumentNullException.ThrowIfNull(summary);
+        ValidateDateRange(startDate, endDate);
+        await using var connection = _database.CreateConnection();
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        // 与 GetSummaryAsync 的 GROUP BY 一致，三个字段均区分大小写。
+        command.CommandText =
+            """
+            SELECT Id, WorkDate, ProjectNumber, Discipline, WorkActivity, HourUnits, Remark, CreatedAt, UpdatedAt
+            FROM WorkHourEntries
+            WHERE WorkDate >= $startDate AND WorkDate <= $endDate
+              AND ProjectNumber = $projectNumber AND Discipline = $discipline AND WorkActivity = $workActivity
+            ORDER BY WorkDate DESC, CreatedAt, Id
+            """;
+        command.Parameters.AddWithValue("$startDate", DbDate(startDate));
+        command.Parameters.AddWithValue("$endDate", DbDate(endDate));
+        command.Parameters.AddWithValue("$projectNumber", summary.ProjectNumber);
+        command.Parameters.AddWithValue("$discipline", summary.Discipline);
+        command.Parameters.AddWithValue("$workActivity", summary.WorkActivity);
+        return await ReadEntriesAsync(command);
     }
 
     public async Task UpsertAsync(WorkHourEntry entry)
@@ -158,6 +167,18 @@ public sealed class WorkHourRepository
         command.Parameters.AddWithValue("$remark", entry.Remark);
         command.Parameters.AddWithValue("$createdAt", SqliteMapper.DbDate(entry.CreatedAt));
         command.Parameters.AddWithValue("$updatedAt", SqliteMapper.DbDate(entry.UpdatedAt));
+    }
+
+    private static async Task<IReadOnlyList<WorkHourEntry>> ReadEntriesAsync(SqliteCommand command)
+    {
+        var entries = new List<WorkHourEntry>();
+        await using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            entries.Add(ReadEntry(reader));
+        }
+
+        return entries;
     }
 
     private static WorkHourEntry ReadEntry(SqliteDataReader reader)

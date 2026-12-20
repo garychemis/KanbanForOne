@@ -81,8 +81,9 @@
         <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocusStyle}" />
         <Setter Property="AutomationProperties.Name">
             <Setter.Value>
-                <MultiBinding StringFormat="{}{0}意见 {1} {2}">
+                <MultiBinding StringFormat="{}{0}意见 {1:yyyy-MM-dd} {2} {3}">
                     <Binding Path="Role" />
+                    <Binding Path="ReviewDate" />
                     <Binding Path="DesignFileName" />
                     <Binding Path="Preview" />
                 </MultiBinding>
@@ -100,7 +101,10 @@
     <DataTemplate x:Key="HistoryOpinionTemplate">
         <Button x:Name="OpenOpinion" Style="{StaticResource ListCardButtonStyle}" Focusable="False"
                 Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=TreeView}}"
-                CommandParameter="{Binding}" ToolTip="查看或编辑意见">
+                CommandParameter="{Binding}">
+            <Button.ToolTip>
+                <TextBlock Text="{Binding UpdatedAt, StringFormat=最后修改 {0:yyyy-MM-dd HH:mm} · 点击查看或编辑意见}" />
+            </Button.ToolTip>
             <Border x:Name="OpinionCard" Padding="11,9,11,10" CornerRadius="7" BorderThickness="1"
                     BorderBrush="Transparent" Background="{DynamicResource ReviewCheckSurfaceBrush}">
                 <StackPanel>
@@ -111,7 +115,7 @@
                                        Foreground="{DynamicResource ReviewCheckInkBrush}" />
                         </Border>
                         <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" FontSize="11"
-                                   Text="{Binding UpdatedAt, StringFormat={}{0:yyyy-MM-dd HH:mm}}"
+                                   Text="{Binding ReviewDate, StringFormat=校审日期 {0:yyyy-MM-dd}}"
                                    Foreground="{DynamicResource TextSecondaryBrush}" />
                         <TextBlock x:Name="Editing" Margin="8,0,0,0" FontSize="11" Visibility="Collapsed"
                                    Text="编辑中" VerticalAlignment="Center" Foreground="{Binding Foreground, ElementName=RoleText}" />

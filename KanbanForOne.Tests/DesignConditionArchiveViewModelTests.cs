@@ -29,25 +29,51 @@ public sealed class DesignConditionArchiveViewModelTests
         context.Dialogs.OnDrawings = editor =>
         {
             Assert.Contains("P2", editor.Projects);
+            editor.Year = "2025";
             editor.ProjectNumber = "p2";
             editor.Discipline = "管道";
             editor.Responsibility = "校核";
+            editor.DrawingRows[0].DrawingName = "  泵房管道布置图  ";
+            editor.DrawingRows[0].SignedDate = new DateTime(2026, 1, 5);
             editor.DrawingRows[0].DrawingSize = "A1";
             editor.DrawingRows[0].DrawingCountText = "2";
             var extra = editor.AddDrawingRow();
+            extra.DrawingName = "支架详图";
+            extra.IssueDate = new DateTime(2026, 2, 3);
             extra.DrawingSize = "A4";
             extra.DrawingCountText = "3";
             return editor.TrySave();
         };
         await ExecuteAsync(vm.NewCommand);
         var saved = Assert.Single(vm.Entries);
+        var pump = saved.DrawingSpecifications[0];
+        var support = saved.DrawingSpecifications[1];
+        Assert.Equal("泵房管道布置图", pump.DrawingName);
+        Assert.Equal(2025, saved.Year);
+        Assert.Null(pump.IssueDate);
         Assert.Equal(5, vm.TotalDrawingCount);
         Assert.Equal(2.375m, vm.TotalFoldedA1);
-        await repository.SaveAsync(saved with { Id = Guid.NewGuid(), Responsibility = "审核" });
-        await repository.SaveAsync(saved with { Id = Guid.NewGuid(), ProjectNumber = "P10" });
+        await repository.SaveAsync(saved with { Id = Guid.NewGuid(), Year = 2024 });
+        await repository.SaveAsync(saved with { Id = Guid.NewGuid(), ProjectNumber = "P10", DrawingSpecifications = [new("A1", 5)] });
         await module.ReloadAsync();
         Assert.Equal(3, vm.RecordCount);
         Assert.Equal(new[] { "", "P2", "P10" }, vm.ProjectOptions);
+        Assert.Equal(new[] { "", "2025", "2024" }, vm.YearOptions);
+        Assert.Equal(3, vm.SummaryItems.Count);
+        vm.SelectedYear = "2025";
+        Assert.Equal(2, vm.Entries.Count);
+        Assert.Equal(10, vm.TotalDrawingCount);
+        vm.Keyword = "泵房";
+        Assert.Equal(saved.Id, Assert.Single(vm.Entries).Id);
+        vm.Keyword = "支架";
+        Assert.Equal(saved.Id, Assert.Single(vm.Entries).Id);
+        Assert.Equal(5, vm.TotalDrawingCount);
+        context.Dialogs.OnDrawings = editor =>
+        {
+            Assert.Equal("2025", editor.Year);
+            return false;
+        };
+        await ExecuteAsync(vm.NewCommand);
         vm.SelectedProject = "P2";
         vm.SelectedResponsibility = "校核";
         vm.SelectedDiscipline = "管道";
@@ -62,6 +88,7 @@ public sealed class DesignConditionArchiveViewModelTests
         Assert.Empty(module.Entries);
         module.SelectedArchiveTabIndex = 0;
         Assert.True(vm.ShowSummary);
+        Assert.Equal("2025", vm.SelectedYear);
         Assert.Equal("校核", vm.SelectedResponsibility);
         Assert.Single(vm.Entries);
 
@@ -71,15 +98,28 @@ public sealed class DesignConditionArchiveViewModelTests
         using (var workbook = new ClosedXML.Excel.XLWorkbook(path))
         {
             var sheet = workbook.Worksheet("图纸量汇总");
-            Assert.Equal("校核", sheet.Cell(2, 3).GetString());
+            Assert.Equal(2025, sheet.Cell(2, 1).GetValue<int>());
+            Assert.Equal("校核", sheet.Cell(2, 4).GetString());
             Assert.Equal("总计", sheet.Cell(3, 1).GetString());
-            Assert.Equal(2.375m, sheet.Cell(3, 6).GetValue<decimal>());
-            Assert.Equal(3, workbook.Worksheet("图纸量明细").LastRowUsed()!.RowNumber());
+            Assert.Equal(2.375m, sheet.Cell(3, 7).GetValue<decimal>());
+            var detail = workbook.Worksheet("图纸量明细");
+            Assert.Equal(3, detail.LastRowUsed()!.RowNumber());
+            Assert.Equal(pump.DrawingName, detail.Cell(2, 5).GetString());
+            Assert.Equal(pump.SignedDate, detail.Cell(2, 9).GetDateTime());
+            Assert.True(detail.Cell(2, 10).IsEmpty());
+            Assert.Equal(support.DrawingName, detail.Cell(3, 5).GetString());
+            Assert.True(detail.Cell(3, 9).IsEmpty());
+            Assert.Equal(support.IssueDate, detail.Cell(3, 10).GetDateTime());
         }
 
         vm.SetViewCommand.Execute("List");
         context.Dialogs.OnDrawings = editor =>
         {
+            Assert.Equal(pump.DrawingName, editor.DrawingRows[0].DrawingName);
+            Assert.Equal(pump.SignedDate, editor.DrawingRows[0].SignedDate);
+            editor.DrawingRows[0].DrawingName = "管道平面图";
+            editor.DrawingRows[0].SignedDate = null;
+            editor.DrawingRows[0].IssueDate = new DateTime(2027, 1, 1);
             editor.DrawingRows[0].DrawingCountText = "5";
             return editor.TrySave();
         };
@@ -87,6 +127,11 @@ public sealed class DesignConditionArchiveViewModelTests
         Assert.Equal(8, vm.TotalDrawingCount);
         var updated = Assert.Single(vm.Entries);
         Assert.Equal(saved.Id, updated.Id);
+        Assert.Equal(2025, updated.Year);
+        Assert.Equal("管道平面图", updated.DrawingSpecifications[0].DrawingName);
+        Assert.Null(updated.DrawingSpecifications[0].SignedDate);
+        Assert.Equal(new DateTime(2027, 1, 1), updated.DrawingSpecifications[0].IssueDate);
+        Assert.Equal(support, updated.DrawingSpecifications[1]);
         context.Dialogs.OnDrawings = editor => editor.RequestDelete();
         await ExecuteAsync(vm.OpenCommand, updated);
         Assert.Single(vm.Entries);
@@ -95,6 +140,7 @@ public sealed class DesignConditionArchiveViewModelTests
         Assert.Empty(vm.Entries);
         Assert.False(vm.ExportCommand.CanExecute(null));
         vm.ClearFiltersCommand.Execute(null);
+        Assert.Empty(vm.SelectedYear);
         Assert.Equal(2, vm.Entries.Count);
         Assert.Single(await context.Repository.GetAllAsync());
         module.NotifyDataReset();
@@ -516,7 +562,7 @@ public sealed class DesignConditionArchiveViewModelTests
         public bool Confirm(string title, string message, string confirmText) => ConfirmDelete;
         public ArchiveSectionDialogResult? PickArchiveSection(IEnumerable<ArchiveSection> sections, ArchiveSection defaultSection) => null;
         public ArchiveSectionDialogResult? PickExistingArchiveSection(IEnumerable<ArchiveSection> sections, ArchiveSection? selectedSection) => null;
-        public WorkHourEntryDialogResult? EditWorkHourEntry(WorkHourEntry? entry, DateTime defaultDate, IReadOnlyList<string> disciplines, IReadOnlyList<string> workActivities) => null;
+        public WorkHourEntryDialogResult? EditWorkHourEntry(WorkHourEntry? entry, DateTime defaultDate, IReadOnlyList<string> disciplines, IReadOnlyList<string> workActivities, bool startInEditMode = false) => null;
     }
 
     private sealed class CancelFilePickers : IFilePickerService

@@ -26,8 +26,9 @@ public sealed class DialogService : IDialogService
         WorkHourEntry? entry,
         DateTime defaultDate,
         IReadOnlyList<string> disciplines,
-        IReadOnlyList<string> workActivities)
-        => WorkHourEntryDialog.Show(DialogHelper.GetDialogOwner(), entry, defaultDate, disciplines, workActivities);
+        IReadOnlyList<string> workActivities,
+        bool startInEditMode = false)
+        => WorkHourEntryDialog.Show(DialogHelper.GetDialogOwner(), entry, defaultDate, disciplines, workActivities, startInEditMode);
 
     public DesignConditionEditorAction ShowDesignConditionEditor(
         DesignConditionEditorViewModel editor,

@@ -1,3 +1,4 @@
+using System.Globalization;
 using KanbanForOne.Modules.DesignConditions.Models;
 using KanbanForOne.Modules.DesignConditions.Repositories;
 using KanbanForOne.Modules.DesignConditions.Services;
@@ -21,6 +22,7 @@ public sealed class DrawingRecordsViewModel : ObservableObject
     private int _version;
     private bool _ready;
     private bool _refreshingOptions;
+    private string _selectedYear = "";
     private string _selectedProject = "";
     private string _selectedDiscipline = "";
     private string _selectedResponsibility = "";
@@ -54,7 +56,7 @@ public sealed class DrawingRecordsViewModel : ObservableObject
     public RelayCommand ClearFiltersCommand { get; }
     public RelayCommand SetViewCommand { get; }
     public RelayCommand RetryCommand { get; }
-    public string CurrentArchiveDescription => "按项目号、专业和职责记录图纸量，自动换算折 A1 张数。";
+    public string CurrentArchiveDescription => "按年份、项目号、专业和职责汇总图纸量，自动换算折 A1 张数。";
     public string NewRecordLabel => "新增图纸量记录";
     public string ExportLabel => "导出当前筛选范围内的图纸量汇总和明细";
     public string ErrorMessage { get; private set; } = "";
@@ -63,6 +65,7 @@ public sealed class DrawingRecordsViewModel : ObservableObject
     public IReadOnlyList<DrawingRecord> Entries { get; private set; } = [];
     public IReadOnlyList<DrawingRecordSummary> SummaryItems { get; private set; } = [];
     public IEnumerable<object> TableRows => ShowSummary ? SummaryItems : Entries;
+    public IReadOnlyList<string> YearOptions { get; private set; } = [];
     public IReadOnlyList<string> ProjectOptions { get; private set; } = [];
     public IReadOnlyList<string> DisciplineOptions { get; private set; } = [];
     public IReadOnlyList<string> ResponsibilityOptions { get; } = ["", .. DrawingRecord.Responsibilities];
@@ -70,8 +73,9 @@ public sealed class DrawingRecordsViewModel : ObservableObject
     public long TotalDrawingCount { get; private set; }
     public decimal TotalFoldedA1 { get; private set; }
     public bool HasEntries => Entries.Count != 0;
-    public bool HasActiveFilters => SelectedProject.Length > 0 || SelectedDiscipline.Length > 0 ||
+    public bool HasActiveFilters => SelectedYear.Length > 0 || SelectedProject.Length > 0 || SelectedDiscipline.Length > 0 ||
         SelectedResponsibility.Length > 0 || !string.IsNullOrWhiteSpace(Keyword);
+    public string SelectedYear { get => _selectedYear; set => SetFilter(ref _selectedYear, value); }
     public string SelectedProject { get => _selectedProject; set => SetFilter(ref _selectedProject, value); }
     public string SelectedDiscipline { get => _selectedDiscipline; set => SetFilter(ref _selectedDiscipline, value); }
     public string SelectedResponsibility { get => _selectedResponsibility; set => SetFilter(ref _selectedResponsibility, value); }
@@ -94,7 +98,7 @@ public sealed class DrawingRecordsViewModel : ObservableObject
     internal void Reset()
     {
         _version++;
-        _selectedProject = _selectedDiscipline = _selectedResponsibility = _keyword = "";
+        _selectedYear = _selectedProject = _selectedDiscipline = _selectedResponsibility = _keyword = "";
         SetRecords([], false);
         OnPropertyChanged(nameof(Keyword));
         OnPropertyChanged(nameof(SelectedResponsibility));
@@ -133,14 +137,19 @@ public sealed class DrawingRecordsViewModel : ObservableObject
         _refreshingOptions = true;
         try
         {
+            var years = records.Select(item => item.Year);
+            if (int.TryParse(SelectedYear, CultureInfo.InvariantCulture, out var selectedYear)) years = years.Append(selectedYear);
+            YearOptions = ["", .. years.Distinct().OrderDescending().Select(year => year.ToString(CultureInfo.InvariantCulture))];
             ProjectOptions = records.Select(item => item.ProjectNumber).Append(SelectedProject).Append("")
                 .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(value => value, ProjectNumberComparer.Instance).ToArray();
             DisciplineOptions = records.Select(item => item.Discipline).Append(SelectedDiscipline).Append("")
                 .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(value => value).ToArray();
+            OnPropertyChanged(nameof(YearOptions));
             OnPropertyChanged(nameof(ProjectOptions));
             OnPropertyChanged(nameof(DisciplineOptions));
         }
         finally { _refreshingOptions = false; }
+        OnPropertyChanged(nameof(SelectedYear));
         OnPropertyChanged(nameof(SelectedProject));
         OnPropertyChanged(nameof(SelectedDiscipline));
         ApplyFilters();
@@ -154,7 +163,8 @@ public sealed class DrawingRecordsViewModel : ObservableObject
 
     private void ClearFilters()
     {
-        _selectedProject = _selectedDiscipline = _selectedResponsibility = _keyword = "";
+        _selectedYear = _selectedProject = _selectedDiscipline = _selectedResponsibility = _keyword = "";
+        OnPropertyChanged(nameof(SelectedYear));
         OnPropertyChanged(nameof(SelectedProject));
         OnPropertyChanged(nameof(SelectedDiscipline));
         OnPropertyChanged(nameof(SelectedResponsibility));
@@ -165,13 +175,16 @@ public sealed class DrawingRecordsViewModel : ObservableObject
     private void ApplyFilters()
     {
         var keyword = Keyword.Trim();
+        int.TryParse(SelectedYear, CultureInfo.InvariantCulture, out var year);
         static bool Matches(string value, string filter) =>
             filter.Length == 0 || value.Equals(filter, StringComparison.OrdinalIgnoreCase);
-        Entries = _all.Where(item => Matches(item.ProjectNumber, SelectedProject)
+        Entries = _all.Where(item => (SelectedYear.Length == 0 || item.Year == year)
+            && Matches(item.ProjectNumber, SelectedProject)
             && Matches(item.Discipline, SelectedDiscipline) && Matches(item.Responsibility, SelectedResponsibility)
             && (keyword.Length == 0 || item.ProjectNumber.Contains(keyword, StringComparison.OrdinalIgnoreCase)
                 || item.Discipline.Contains(keyword, StringComparison.OrdinalIgnoreCase)
                 || item.Responsibility.Contains(keyword, StringComparison.OrdinalIgnoreCase)
+                || item.DrawingSpecifications.Any(line => line.DrawingName.Contains(keyword, StringComparison.OrdinalIgnoreCase))
                 || item.DrawingSummary.Contains(keyword, StringComparison.OrdinalIgnoreCase))).ToArray();
         SummaryItems = DrawingRecordExportService.BuildSummary(Entries);
         TotalDrawingCount = Entries.Sum(item => (long)item.DrawingCount);
@@ -203,13 +216,14 @@ public sealed class DrawingRecordsViewModel : ObservableObject
         var editor = new DrawingRecordEditorViewModel(source, projects, disciplines);
         if (source is null)
         {
+            if (SelectedYear.Length > 0) editor.Year = SelectedYear;
             editor.ProjectNumber = SelectedProject;
             editor.Discipline = SelectedDiscipline;
             if (SelectedResponsibility.Length > 0) editor.Responsibility = SelectedResponsibility;
         }
         if (!_dialogs.ShowDrawingRecordEditor(editor)) return;
         if (editor.IsDeleteRequested && (source is null || !_dialogs.Confirm("删除图纸量记录",
-            $"确定删除 {source.ProjectNumber} · {source.Discipline} · {source.Responsibility} 的 {source.DrawingCount} 张图纸记录？", "删除"))) return;
+            $"确定删除 {source.Year} 年 {source.ProjectNumber} · {source.Discipline} · {source.Responsibility} 的整条记录？\n将同时删除 {source.DrawingSpecifications.Count} 项图纸，共 {source.DrawingCount} 张。", "删除"))) return;
         using var operation = await _operations.EnterAsync();
         if (version != _version)
         {

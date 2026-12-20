@@ -324,7 +324,7 @@ public sealed class DesignConditionBackupService
                 throw new InvalidDataException("设计条件备份数据库包含无效归档类型或接受日期。");
         }
         if (expectedVersion >= 5)
-            DrawingRecordRepository.ValidateSnapshot(connection);
+            DrawingRecordRepository.ValidateSnapshot(connection, expectedVersion);
     }
 
     private List<Exception> RollbackRestore(string oldDatabase, string oldAttachments, bool databaseMoved, bool attachmentsMoved, bool replacementInstalled)

@@ -189,7 +189,7 @@
         <Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="FocusVisualStyle" Value="{StaticResource ConditionKeyboardFocusStyle}" />
         <Style.Triggers>
-            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+            <Trigger Property="IsKeyboardFocused" Value="True">
                 <Setter Property="BorderBrush" Value="{DynamicResource DesignConditionModuleAccentBrush}" />
                 <Setter Property="BorderThickness" Value="1" />
             </Trigger>

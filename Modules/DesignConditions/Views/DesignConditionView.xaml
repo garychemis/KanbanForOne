@@ -176,6 +176,39 @@
             <Setter Property="FontFamily" Value="{StaticResource AppNumericFontFamily}" />
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
+        <Style x:Key="DrawingDate" TargetType="TextBlock" BasedOn="{StaticResource DrawingCellText}">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        </Style>
+        <DataTemplate x:Key="DrawingLineDetails" DataType="{x:Type models:DrawingRecord}">
+            <Border Padding="16,0,16,12" Background="{DynamicResource ConditionFieldSelectedBrush}"
+                    Width="{Binding ViewportWidth, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
+                <DataGrid ItemsSource="{Binding DrawingSpecifications}" AutoGenerateColumns="False" MaxHeight="222"
+                          Style="{StaticResource ConditionDataGridStyle}" Background="{DynamicResource ConditionFieldBackgroundBrush}"
+                          CanUserSortColumns="False" CanUserReorderColumns="False" CanUserResizeColumns="False"
+                          AutomationProperties.Name="项目内图纸明细">
+                    <DataGrid.RowStyle>
+                        <Style TargetType="DataGridRow" BasedOn="{StaticResource ConditionRowStyle}">
+                            <Setter Property="Height" Value="36" />
+                        </Style>
+                    </DataGrid.RowStyle>
+                    <DataGrid.ColumnHeaderStyle>
+                        <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource ConditionColumnHeaderStyle}">
+                            <Setter Property="Height" Value="34" />
+                            <Setter Property="Background" Value="{DynamicResource ConditionDrawingHeaderBrush}" />
+                        </Style>
+                    </DataGrid.ColumnHeaderStyle>
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="图纸名称" Width="2.5*" Binding="{Binding DrawingName}" ElementStyle="{StaticResource DrawingCellText}" />
+                        <DataGridTextColumn Header="图幅" Width="*" Binding="{Binding DrawingSize}" ElementStyle="{StaticResource DrawingCellText}" />
+                        <DataGridTextColumn Header="张数" Width="0.8*" Binding="{Binding DrawingCount}" ElementStyle="{StaticResource DrawingNumber}" />
+                        <DataGridTextColumn Header="折 A1 张数" Width="*" Binding="{Binding FoldedA1, StringFormat={}{0:0.###}}" ElementStyle="{StaticResource DrawingNumber}" />
+                        <DataGridTextColumn Header="签字日期" Width="1.15*" Binding="{Binding SignedDate, StringFormat=yyyy-MM-dd, TargetNullValue=—}" ElementStyle="{StaticResource DrawingDate}" />
+                        <DataGridTextColumn Header="出图日期" Width="1.15*" Binding="{Binding IssueDate, StringFormat=yyyy-MM-dd, TargetNullValue=—}" ElementStyle="{StaticResource DrawingDate}" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </Border>
+        </DataTemplate>
         <DataTemplate x:Key="DrawingFilterOption">
             <TextBlock x:Name="Option" Text="{Binding}" TextTrimming="CharacterEllipsis" />
             <DataTemplate.Triggers>
@@ -533,31 +566,38 @@
                     Visibility="{Binding IsDrawingTab, Converter={StaticResource BooleanToVisibilityConverterEx}}">
                 <Grid DataContext="{Binding Drawings}">
                     <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="0.7*" /><ColumnDefinition Width="18" />
                         <ColumnDefinition Width="1.1*" /><ColumnDefinition Width="18" /><ColumnDefinition Width="*" />
                         <ColumnDefinition Width="18" /><ColumnDefinition Width="*" /><ColumnDefinition Width="18" />
                         <ColumnDefinition Width="1.4*" />
                     </Grid.ColumnDefinitions>
                     <StackPanel>
+                        <TextBlock Style="{StaticResource ConditionFilterLabelStyle}" Text="年份" />
+                        <ComboBox x:Name="DrawingYear" AutomationProperties.Name="按年份筛选图纸量" ItemsSource="{Binding YearOptions}"
+                                  SelectedItem="{Binding SelectedYear}" ItemTemplate="{StaticResource DrawingFilterOption}"
+                                  Style="{StaticResource ConditionFilterComboBoxStyle}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
                         <TextBlock Style="{StaticResource ConditionFilterLabelStyle}" Text="项目号" />
                         <ComboBox x:Name="DrawingProject" AutomationProperties.Name="按项目号筛选图纸量" ItemsSource="{Binding ProjectOptions}"
                                   SelectedItem="{Binding SelectedProject}" ItemTemplate="{StaticResource DrawingFilterOption}"
                                   Style="{StaticResource ConditionFilterComboBoxStyle}" />
                     </StackPanel>
-                    <StackPanel Grid.Column="2">
+                    <StackPanel Grid.Column="4">
                         <TextBlock Style="{StaticResource ConditionFilterLabelStyle}" Text="专业" />
                         <ComboBox x:Name="DrawingDiscipline" AutomationProperties.Name="按专业筛选图纸量" ItemsSource="{Binding DisciplineOptions}"
                                   SelectedItem="{Binding SelectedDiscipline}" ItemTemplate="{StaticResource DrawingFilterOption}"
                                   Style="{StaticResource ConditionFilterComboBoxStyle}" />
                     </StackPanel>
-                    <StackPanel Grid.Column="4">
+                    <StackPanel Grid.Column="6">
                         <TextBlock Style="{StaticResource ConditionFilterLabelStyle}" Text="职责" />
                         <ComboBox x:Name="DrawingRole" AutomationProperties.Name="按职责筛选图纸量" ItemsSource="{Binding ResponsibilityOptions}"
                                   SelectedItem="{Binding SelectedResponsibility}" ItemTemplate="{StaticResource DrawingFilterOption}"
                                   Style="{StaticResource ConditionFilterComboBoxStyle}" />
                     </StackPanel>
-                    <StackPanel Grid.Column="6">
+                    <StackPanel Grid.Column="8">
                         <TextBlock Style="{StaticResource ConditionFilterLabelStyle}" Text="关键词" />
-                        <TextBox Height="34" AutomationProperties.Name="搜索图纸量" ToolTip="搜索项目号、专业、职责或图幅"
+                        <TextBox Height="34" AutomationProperties.Name="搜索图纸量" ToolTip="搜索项目号、专业、职责、图纸名称或图幅"
                                  Text="{Binding Keyword, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ConditionTextBoxStyle}" />
                     </StackPanel>
                 </Grid>
@@ -568,30 +608,52 @@
                 <Grid DataContext="{Binding Drawings}">
                     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="12" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                     <StackPanel Visibility="{Binding ShowList, Converter={StaticResource BooleanToVisibilityConverterEx}}">
-                        <TextBlock Style="{StaticResource AppSectionTitleTextStyle}" Text="图纸量明细" />
+                        <TextBlock Style="{StaticResource AppSectionTitleTextStyle}" Text="项目图纸记录" />
                         <TextBlock Margin="0,3,0,0" Foreground="{DynamicResource TextSecondaryBrush}" Style="{StaticResource AppMetaTextStyle}"
-                                   Text="双击记录或按 Enter 编辑" />
+                                   Text="选中记录查看图纸明细，双击或按 Enter 编辑" />
                     </StackPanel>
                     <StackPanel Visibility="{Binding ShowSummary, Converter={StaticResource BooleanToVisibilityConverterEx}}">
                         <TextBlock Style="{StaticResource AppSectionTitleTextStyle}" Text="图纸量汇总" />
                         <TextBlock Margin="0,3,0,0" Foreground="{DynamicResource TextSecondaryBrush}" Style="{StaticResource AppMetaTextStyle}"
-                                   Text="按项目号、专业和职责合并，导出时附分图幅明细" />
+                                   Text="按年份、项目号、专业和职责合并，导出时附分图幅明细" />
                     </StackPanel>
                     <TextBlock HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"
                                Visibility="{Binding ShowSummary, Converter={StaticResource BooleanToVisibilityConverterEx}}"
                                Text="{Binding SummaryItems.Count, StringFormat=共 {0} 组}" />
                     <DataGrid Grid.Row="2" x:Name="DrawingTable" ItemsSource="{Binding TableRows}" AutoGenerateColumns="False" EnableRowVirtualization="True"
                               MouseDoubleClick="OnListDoubleClick" PreviewKeyDown="OnListPreviewKeyDown" AutomationProperties.Name="图纸量记录与汇总"
-                              Style="{StaticResource ConditionDataGridStyle}" Visibility="{Binding HasEntries, Converter={StaticResource BooleanToVisibilityConverterEx}}">
+                              AreRowDetailsFrozen="True" VirtualizingPanel.ScrollUnit="Pixel"
+                              Visibility="{Binding HasEntries, Converter={StaticResource BooleanToVisibilityConverterEx}}">
+                        <DataGrid.Style>
+                            <Style TargetType="DataGrid" BasedOn="{StaticResource ConditionDataGridStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ShowList}" Value="True">
+                                        <Setter Property="RowDetailsTemplate" Value="{StaticResource DrawingLineDetails}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DataGrid.Style>
+                        <DataGrid.CellStyle>
+                            <Style TargetType="DataGridCell" BasedOn="{StaticResource ConditionCellStyle}">
+                                <Setter Property="Padding" Value="6,0" />
+                                <Setter Property="MinHeight" Value="44" />
+                            </Style>
+                        </DataGrid.CellStyle>
+                        <DataGrid.ColumnHeaderStyle>
+                            <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource ConditionColumnHeaderStyle}">
+                                <Setter Property="Padding" Value="6,0" />
+                            </Style>
+                        </DataGrid.ColumnHeaderStyle>
                         <DataGrid.RowStyle>
                             <Style TargetType="DataGridRow" BasedOn="{StaticResource ConditionRowStyle}">
-                                <Setter Property="Height" Value="44" />
+                                <Setter Property="Height" Value="Auto" />
                             </Style>
                         </DataGrid.RowStyle>
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="项目号" Width="1.35*" Binding="{Binding ProjectNumber}" ElementStyle="{StaticResource DrawingCellText}" />
-                            <DataGridTextColumn Header="专业" Width="1.05*" Binding="{Binding Discipline}" ElementStyle="{StaticResource DrawingCellText}" />
-                            <DataGridTemplateColumn Header="职责" Width="90" SortMemberPath="Responsibility">
+                            <DataGridTextColumn Header="年份" Width="72" Binding="{Binding Year}" ElementStyle="{StaticResource DrawingCellText}" />
+                            <DataGridTextColumn Header="项目号" Width="1.5*" Binding="{Binding ProjectNumber}" ElementStyle="{StaticResource DrawingCellText}" />
+                            <DataGridTextColumn Header="专业" Width="*" Binding="{Binding Discipline}" ElementStyle="{StaticResource DrawingCellText}" />
+                            <DataGridTemplateColumn Header="职责" Width="74" SortMemberPath="Responsibility">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <Border HorizontalAlignment="Center" CornerRadius="5" Padding="9,3" Background="{DynamicResource FilterSelectedBrush}">
@@ -600,10 +662,30 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="图幅与数量" Width="2.6*" Binding="{Binding DrawingSummary}" ElementStyle="{StaticResource DrawingCellText}" />
-                            <DataGridTextColumn Header="张数" Width="1*" Binding="{Binding DrawingCount}" ElementStyle="{StaticResource DrawingNumber}" />
-                            <DataGridTextColumn Header="折 A1 张数" Width="1.15*" MinWidth="100" Binding="{Binding FoldedA1, StringFormat={}{0:0.###}}" ElementStyle="{StaticResource DrawingNumber}" />
-                            <DataGridTemplateColumn Header="操作" Width="94">
+                            <DataGridTemplateColumn x:Name="DrawingNameColumn" Header="图纸名称" Width="2.6*" SortMemberPath="DrawingNames">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <DockPanel VerticalAlignment="Center">
+                                            <Border DockPanel.Dock="Right" Margin="8,0,0,0" Padding="7,2" CornerRadius="5"
+                                                    Background="{DynamicResource ConditionFieldBackgroundBrush}">
+                                                <TextBlock Text="{Binding DrawingSpecifications.Count, StringFormat={}{0} 项}"
+                                                           FontSize="11" Foreground="{DynamicResource ConditionSecondaryTextBrush}" />
+                                            </Border>
+                                            <TextBlock x:Name="TitleText" Text="{Binding DrawingNames}" Style="{StaticResource DrawingCellText}" />
+                                        </DockPanel>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding DrawingNames}" Value="">
+                                                <Setter TargetName="TitleText" Property="Text" Value="—" />
+                                                <Setter TargetName="TitleText" Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="图幅与数量" Width="2.15*" Binding="{Binding DrawingSummary}" ElementStyle="{StaticResource DrawingCellText}" />
+                            <DataGridTextColumn Header="张数" Width="0.85*" Binding="{Binding DrawingCount}" ElementStyle="{StaticResource DrawingNumber}" />
+                            <DataGridTextColumn Header="折 A1 张数" Width="1.4*" Binding="{Binding FoldedA1, StringFormat={}{0:0.###}}" ElementStyle="{StaticResource DrawingNumber}" />
+                            <DataGridTemplateColumn Header="操作" Width="82">
                                 <DataGridTemplateColumn.HeaderTemplate>
                                     <DataTemplate>
                                         <TextBlock x:Name="ActionLabel" Text="操作" />
@@ -635,8 +717,19 @@
                     <StackPanel Grid.Row="2" HorizontalAlignment="Center" VerticalAlignment="Center"
                                 Visibility="{Binding HasEntries, Converter={StaticResource BooleanToVisibilityConverterEx}, ConverterParameter=Invert}">
                         <TextBlock HorizontalAlignment="Center" Style="{StaticResource AppSectionTitleTextStyle}" Text="{Binding EmptyTitle}" />
-                        <Button Margin="0,14,0,0" HorizontalAlignment="Center" Content="{Binding EmptyActionLabel}"
-                                Command="{Binding EmptyAction}" Style="{StaticResource ConditionPrimaryButtonStyle}" />
+                        <Button x:Name="DrawingEmptyAction" Margin="0,14,0,0" HorizontalAlignment="Center"
+                                Content="{Binding EmptyActionLabel}" Command="{Binding EmptyAction}">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource ConditionPrimaryButtonStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasActiveFilters}" Value="False">
+                                            <Setter Property="MinWidth" Value="148" />
+                                            <Setter Property="Height" Value="38" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
                     </StackPanel>
                     <Border Grid.RowSpan="3" Background="{DynamicResource DesignConditionModuleTintBrush}"
                             Visibility="{Binding HasError, Converter={StaticResource BooleanToVisibilityConverterEx}}">

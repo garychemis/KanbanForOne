@@ -15,8 +15,14 @@ public sealed class ReviewOpinionRepositoryTests : IDisposable
         var database = await CreateDatabaseAsync();
         var repository = new ReviewOpinionRepository(database);
         var first = CreateOpinion();
-        var second = first with { Id = Guid.NewGuid(), UpdatedAt = first.UpdatedAt.AddMinutes(1) };
+        var second = first with
+        {
+            Id = Guid.NewGuid(),
+            ReviewDate = first.ReviewDate.AddDays(-1),
+            UpdatedAt = first.UpdatedAt.AddMinutes(1)
+        };
         await repository.UpsertAsync(first);
+        Assert.Equal("2026-11-30", await ScalarAsync(database, "SELECT ReviewDate FROM ReviewOpinions"));
         await repository.UpsertAsync(second);
 
         var reloaded = new ReviewOpinionRepository(new DatabaseService(database.DatabasePath));
@@ -27,6 +33,7 @@ public sealed class ReviewOpinionRepositoryTests : IDisposable
             Role = "审核",
             ProjectNumber = "P-002",
             Discipline = "工艺",
+            ReviewDate = first.ReviewDate.AddDays(-2),
             DesignFileName = "工艺流程图 B 版.dwg",
             Content = "校核意见已落实。",
             UpdatedAt = first.UpdatedAt.AddHours(1)
@@ -56,6 +63,8 @@ public sealed class ReviewOpinionRepositoryTests : IDisposable
     [InlineData(4, true)]
     [InlineData(5, false)]
     [InlineData(5, true)]
+    [InlineData(6, false)]
+    [InlineData(6, true)]
     public async Task Legacy_database_and_backup_upgrade_with_existing_data(int version, bool restore)
     {
         var database = await CreateDatabaseAsync();
@@ -68,7 +77,9 @@ public sealed class ReviewOpinionRepositoryTests : IDisposable
         else
         {
             await new ReviewOpinionRepository(database).UpsertAsync(opinion);
-            await ExecuteAsync(database, "ALTER TABLE ReviewOpinions DROP COLUMN DesignFileName; PRAGMA user_version = 5;");
+            if (version == 5)
+                await ExecuteAsync(database, "ALTER TABLE ReviewOpinions DROP COLUMN DesignFileName;");
+            await ExecuteAsync(database, $"ALTER TABLE ReviewOpinions DROP COLUMN ReviewDate; PRAGMA user_version = {version};");
         }
 
         if (restore)
@@ -86,7 +97,7 @@ public sealed class ReviewOpinionRepositoryTests : IDisposable
             await database.InitializeAsync();
         }
 
-        Assert.Equal(6L, await ScalarAsync(database, "PRAGMA user_version"));
+        Assert.Equal(7L, await ScalarAsync(database, "PRAGMA user_version"));
         Assert.Equal("保留", await ScalarAsync(database, "SELECT Value FROM AppSettings WHERE Key = 'legacy'"));
         var repository = new ReviewOpinionRepository(database);
         if (version == 4)
@@ -95,7 +106,13 @@ public sealed class ReviewOpinionRepositoryTests : IDisposable
         }
         else
         {
-            Assert.Equal(opinion with { DesignFileName = "" }, Assert.Single(await repository.GetAllAsync()));
+            var migrated = opinion with
+            {
+                DesignFileName = version == 5 ? "" : opinion.DesignFileName,
+                ReviewDate = opinion.CreatedAt.Date
+            };
+            Assert.Equal(migrated, Assert.Single(await repository.GetAllAsync()));
+            Assert.Equal("2026-12-01", await ScalarAsync(database, "SELECT ReviewDate FROM ReviewOpinions"));
         }
 
         await repository.UpsertAsync(opinion);
@@ -118,12 +135,14 @@ public sealed class ReviewOpinionRepositoryTests : IDisposable
     [InlineData("DROP TABLE ReviewOpinions")]
     [InlineData("ALTER TABLE ReviewOpinions DROP COLUMN Content")]
     [InlineData("ALTER TABLE ReviewOpinions DROP COLUMN DesignFileName")]
+    [InlineData("ALTER TABLE ReviewOpinions DROP COLUMN ReviewDate")]
+    [InlineData("ALTER TABLE ReviewOpinions DROP COLUMN DesignFileName; PRAGMA user_version = 6")]
     [InlineData("DROP TABLE ReviewOpinions; PRAGMA user_version = 5")]
     [InlineData("ALTER TABLE ReviewOpinions DROP COLUMN Content; PRAGMA user_version = 5")]
     [InlineData("DROP TABLE ReviewOpinions; DROP TABLE WorkHourEntries; PRAGMA user_version = 4")]
     [InlineData("DROP TABLE ReviewOpinions; ALTER TABLE Tasks DROP COLUMN Title; PRAGMA user_version = 4")]
     [InlineData("PRAGMA user_version = 3")]
-    [InlineData("PRAGMA user_version = 7")]
+    [InlineData("PRAGMA user_version = 8")]
     public async Task Restore_rejects_incomplete_or_unsupported_databases_before_migration(string mutation)
     {
         var database = await CreateDatabaseAsync();
@@ -140,8 +159,12 @@ public sealed class ReviewOpinionRepositoryTests : IDisposable
 
     private static ReviewOpinion CreateOpinion()
     {
-        var now = new DateTime(2026, 12, 1, 10, 15, 0);
-        return new ReviewOpinion(Guid.NewGuid(), "P-001", "管道", "校核", "复查 'A' 线。\r\n核对管径。", now, now, "管道布置图 'A'.dwg");
+        var created = new DateTime(2026, 12, 1, 10, 15, 0);
+        return new ReviewOpinion(Guid.NewGuid(), "P-001", "管道", "校核", "复查 'A' 线。\r\n核对管径。",
+            created, created.AddDays(1), "管道布置图 'A'.dwg")
+        {
+            ReviewDate = created.Date.AddDays(-1)
+        };
     }
 
     private async Task<DatabaseService> CreateDatabaseAsync()

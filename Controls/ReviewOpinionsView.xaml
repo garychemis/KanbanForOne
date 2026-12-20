@@ -51,7 +51,7 @@
                         <ColumnDefinition Width="14" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="14" />
-                        <ColumnDefinition Width="0.75*" MinWidth="104" MaxWidth="210" />
+                        <ColumnDefinition Width="0.75*" MinWidth="154" MaxWidth="210" />
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -76,7 +76,7 @@
                                   ItemsSource="{Binding Roles}" Style="{StaticResource ConditionComboBoxStyle}"
                                   SelectedItem="{Binding Role, Mode=TwoWay}" />
                     </StackPanel>
-                    <StackPanel Grid.Row="1" Grid.ColumnSpan="5" Margin="0,18,0,0">
+                    <StackPanel Grid.Row="1" Grid.ColumnSpan="3" Margin="0,18,0,0">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="设计文件名称" Style="{StaticResource FieldLabel}" />
                             <TextBlock Text="（选填）" Style="{StaticResource FieldLabel}" Foreground="{DynamicResource TextSecondaryBrush}" />
@@ -85,6 +85,16 @@
                                  AutomationProperties.HelpText="选填" AcceptsReturn="False" TextWrapping="NoWrap" Padding="5,0"
                                  Style="{StaticResource ConditionTextBoxStyle}"
                                  Text="{Binding DesignFileName, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+                    <StackPanel Grid.Row="1" Grid.Column="4" Margin="0,18,0,0">
+                        <TextBlock Text="校审日期" Style="{StaticResource FieldLabel}" />
+                        <Border Style="{StaticResource ConditionDateFieldBorderStyle}" CornerRadius="6">
+                            <DatePicker x:Name="ReviewDateInput" AutomationProperties.Name="校审日期"
+                                        AutomationProperties.IsRequiredForForm="True" Language="zh-CN"
+                                        SelectedDate="{Binding ReviewDate, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        PreviewKeyDown="OnReviewDatePreviewKeyDown" DateValidationError="OnReviewDateValidationError"
+                                        Style="{StaticResource DrawerDatePickerStyle}" />
+                        </Border>
                     </StackPanel>
                 </Grid>
                 <TextBlock Grid.Row="2" Text="意见" Style="{StaticResource FieldLabel}" />

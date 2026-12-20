@@ -12,9 +12,15 @@ public partial class DesignConditionView : UserControl
     public DesignConditionView()
     {
         InitializeComponent();
-        // DataGridColumn 不继承 DataContext，直接绑定列标题以保持显示与读屏名称一致。
+        // DataGridColumn 不继承 DataContext，显式指定绑定源。
         BindingOperations.SetBinding(ReceiverColumn, DataGridColumn.HeaderProperty,
             new Binding($"DataContext.{nameof(DesignConditionViewModel.ReceiverLabel)}") { Source = this });
+        var showDetails = new Binding($"DataContext.{nameof(DrawingRecordsViewModel.ShowList)}")
+        {
+            Source = DrawingTable,
+            Converter = new BooleanToVisibilityConverter()
+        };
+        BindingOperations.SetBinding(DrawingNameColumn, DataGridColumn.VisibilityProperty, showDetails);
     }
 
     private void OnListDoubleClick(object sender, MouseButtonEventArgs e)

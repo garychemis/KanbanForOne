@@ -106,6 +106,53 @@ public sealed class WorkHourRepositoryTests
         }
     }
 
+    [Fact]
+    public async Task Summary_details_match_the_exact_group_and_order_records_newest_day_first()
+    {
+        var testRoot = CreateTestRoot();
+        try
+        {
+            var database = new DatabaseService(Path.Combine(testRoot, "Kanban41.db"));
+            await database.InitializeAsync();
+            var repository = new WorkHourRepository(database);
+            var start = new DateTime(2026, 7, 1);
+            var end = new DateTime(2026, 7, 31);
+
+            async Task<WorkHourEntry> AddAsync(DateTime day, int hour,
+                string project = "P1001", string discipline = "Pipe", string activity = "Design")
+            {
+                var entry = CreateEntry(day, 125, "补录");
+                entry.ProjectNumber = project;
+                entry.Discipline = discipline;
+                entry.WorkActivity = activity;
+                entry.CreatedAt = day.AddHours(hour);
+                await repository.UpsertAsync(entry);
+                return entry;
+            }
+
+            var first = await AddAsync(start, 8);
+            var afternoon = await AddAsync(end, 14);
+            var morning = await AddAsync(end, 9);
+            await AddAsync(start.AddDays(-1), 8);
+            await AddAsync(end.AddDays(1), 8);
+            await AddAsync(start, 8, project: "p1001");
+            await AddAsync(start, 8, discipline: "pipe");
+            await AddAsync(start, 8, activity: "design");
+
+            var summaries = await repository.GetSummaryAsync(start, end);
+            var summary = Assert.Single(summaries, item => item.EntryCount == 3);
+            var entries = await repository.GetBySummaryAsync(start.AddHours(12), end, summary);
+            Assert.Equal(new[] { morning.Id, afternoon.Id, first.Id }, entries.Select(item => item.Id));
+            Assert.Equal(summary.TotalHourUnits, entries.Sum(item => item.HourUnits));
+            await Assert.ThrowsAsync<ArgumentException>(() => repository.GetBySummaryAsync(end, start, summary));
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            Directory.Delete(testRoot, recursive: true);
+        }
+    }
+
     private static WorkHourEntry CreateEntry(DateTime date, int units, string remark)
     {
         return new WorkHourEntry

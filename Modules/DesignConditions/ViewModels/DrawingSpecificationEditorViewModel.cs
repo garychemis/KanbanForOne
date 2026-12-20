@@ -10,10 +10,12 @@ namespace KanbanForOne.Modules.DesignConditions.ViewModels;
 /// <summary>两类设计条件和图纸量记录共用的多图幅录入、折算与校验。</summary>
 public abstract class DrawingSpecificationEditorViewModel : ObservableObject
 {
+    private readonly bool _reuseIncompleteRow;
     private string _validationMessage = string.Empty;
 
-    protected DrawingSpecificationEditorViewModel()
+    protected DrawingSpecificationEditorViewModel(bool reuseIncompleteRow = true)
     {
+        _reuseIncompleteRow = reuseIncompleteRow;
         AddDrawingRowCommand = new RelayCommand(() => AddDrawingRow());
         RemoveDrawingRowCommand = new RelayCommand(RemoveDrawingRow);
         DrawingRows.CollectionChanged += OnDrawingRowsChanged;
@@ -37,8 +39,11 @@ public abstract class DrawingSpecificationEditorViewModel : ObservableObject
 
     public DesignConditionDrawingRow AddDrawingRow()
     {
-        var existingBlank = DrawingRows.LastOrDefault(item => string.IsNullOrWhiteSpace(item.DrawingSize));
-        if (existingBlank is not null) return existingBlank;
+        if (_reuseIncompleteRow)
+        {
+            var existingBlank = DrawingRows.LastOrDefault(item => string.IsNullOrWhiteSpace(item.DrawingSize));
+            if (existingBlank is not null) return existingBlank;
+        }
         var row = new DesignConditionDrawingRow();
         DrawingRows.Add(row);
         return row;
@@ -60,28 +65,12 @@ public abstract class DrawingSpecificationEditorViewModel : ObservableObject
         var items = new List<DesignConditionDrawingSpec>(rows.Length);
         for (var index = 0; index < rows.Length; index++)
         {
-            var size = rows[index].DrawingSize.Trim();
-            if (size.Length == 0)
+            if (!rows[index].TryReadSpecification(out var size, out var count, out var error))
             {
-                errorMessage = $"第 {index + 1} 行：图幅不能为空。";
+                errorMessage = $"第 {index + 1} 行：{error}";
                 return false;
             }
-            if (size.Contains(DesignConditionDrawingCodec.Separator))
-            {
-                errorMessage = $"第 {index + 1} 行：自定义图幅不能包含半角竖线 |。";
-                return false;
-            }
-            if (!DesignConditionDrawingSizeCatalog.TryGetDefinition(size, out var definition))
-            {
-                errorMessage = $"第 {index + 1} 行：请选择固定图幅。";
-                return false;
-            }
-            if (rows[index].ParsedCount is not { } count)
-            {
-                errorMessage = $"第 {index + 1} 行：数量必须是大于 0 的整数。";
-                return false;
-            }
-            items.Add(new DesignConditionDrawingSpec(definition.Name, count));
+            items.Add(new DesignConditionDrawingSpec(size, count));
         }
 
         if (!DesignConditionDrawingCodec.TrySerialize(items, out storage, out errorMessage))

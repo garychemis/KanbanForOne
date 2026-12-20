@@ -1,17 +1,55 @@
+using KanbanForOne.Modules.DesignConditions.Models;
 using Microsoft.Data.Sqlite;
 
 namespace KanbanForOne.Modules.DesignConditions.Data;
 
 public sealed class DesignConditionDatabaseService
 {
-    internal const int CurrentSchemaVersion = 5;
-    internal const string DrawingRecordSchemaSql = """
+    internal const int CurrentSchemaVersion = 7;
+    private const string DrawingRecordBaseSchemaSql = """
         SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'DrawingRecords')
            AND (SELECT COUNT(*) FROM pragma_table_info('DrawingRecords')
                 WHERE upper(type) = 'TEXT' AND "notnull" = 1 AND (name <> 'Id' OR pk = 1)
                 AND name IN ('Id', 'ProjectNumber', 'Discipline', 'Responsibility',
                     'DrawingSizes', 'DrawingCounts', 'CreatedAt', 'UpdatedAt')) = 8
         """;
+    private const string DrawingRecordSchemaV5Sql = DrawingRecordBaseSchemaSql + """
+
+           AND NOT EXISTS (SELECT 1 FROM pragma_table_info('DrawingRecords')
+                           WHERE name IN ('DrawingName', 'Year', 'SignedDate', 'IssueDate'))
+        """;
+    private const string DrawingRecordSchemaV6Sql = DrawingRecordBaseSchemaSql + """
+
+           AND (SELECT COUNT(*) FROM pragma_table_info('DrawingRecords')
+                WHERE (name = 'DrawingName' AND upper(type) = 'TEXT' AND "notnull" = 1)
+                   OR (name = 'Year' AND upper(type) = 'INTEGER' AND "notnull" = 1)
+                   OR (name IN ('SignedDate', 'IssueDate') AND upper(type) = 'TEXT' AND "notnull" = 0)) = 4
+        """;
+    private const string DrawingRecordSchemaSql = """
+        SELECT (SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('DrawingRecords','DrawingRecordLines')) = 2
+           AND (SELECT COUNT(*) FROM pragma_table_info('DrawingRecords')
+                WHERE "notnull" = 1 AND (
+                    (upper(type) = 'TEXT' AND (name <> 'Id' OR pk = 1)
+                     AND name IN ('Id','ProjectNumber','Discipline','Responsibility','CreatedAt','UpdatedAt'))
+                    OR (name = 'Year' AND upper(type) = 'INTEGER'))) = 7
+           AND (SELECT COUNT(*) FROM pragma_table_info('DrawingRecordLines')
+                WHERE ("notnull" = 1 AND (
+                           (name = 'RecordId' AND upper(type) = 'TEXT' AND pk = 1)
+                        OR (name = 'SortOrder' AND upper(type) = 'INTEGER' AND pk = 2)
+                        OR (name IN ('DrawingName','DrawingSize') AND upper(type) = 'TEXT')
+                        OR (name = 'DrawingCount' AND upper(type) = 'INTEGER')))
+                    OR (name IN ('SignedDate','IssueDate') AND upper(type) = 'TEXT' AND "notnull" = 0)) = 7
+           AND EXISTS (SELECT 1 FROM pragma_foreign_key_list('DrawingRecordLines')
+                       WHERE "table" = 'DrawingRecords' AND "from" = 'RecordId' AND "to" = 'Id' AND on_delete = 'CASCADE')
+        """;
+
+    internal static string DrawingSchemaSql(int version) => version switch
+    {
+        5 => DrawingRecordSchemaV5Sql,
+        6 => DrawingRecordSchemaV6Sql,
+        _ => DrawingRecordSchemaSql
+    };
+
     // 旧库可能保留 ISO 时间戳；日期查询取日部分，不改写历史原值。
     internal const string ArchiveDateSql = "CASE WHEN ArchiveKind = 1 THEN COALESCE(ReceivedDate, substr(IssuedDate, 1, 10)) ELSE substr(IssuedDate, 1, 10) END";
     internal const string InvalidArchiveDataSql = """
@@ -177,23 +215,8 @@ public sealed class DesignConditionDatabaseService
             }
         }
 
-        if (version < 5)
-        {
-            // V5 独立记录个人图纸量，不改变条件的归档类型、日期或日历统计。
-            await ExecuteAsync(connection,
-                """
-                CREATE TABLE IF NOT EXISTS DrawingRecords (
-                    Id TEXT NOT NULL PRIMARY KEY,
-                    ProjectNumber TEXT NOT NULL CHECK (trim(ProjectNumber) <> ''),
-                    Discipline TEXT NOT NULL CHECK (trim(Discipline) <> ''),
-                    Responsibility TEXT NOT NULL CHECK (Responsibility IN ('设计', '校核', '审核', '审定')),
-                    DrawingSizes TEXT NOT NULL CHECK (trim(DrawingSizes) <> ''),
-                    DrawingCounts TEXT NOT NULL CHECK (trim(DrawingCounts) <> ''),
-                    CreatedAt TEXT NOT NULL,
-                    UpdatedAt TEXT NOT NULL
-                )
-                """, transaction);
-        }
+        if (version < 7)
+            await InitializeDrawingTablesAsync(connection, transaction, version);
 
         await ValidateAsync(connection, transaction);
 
@@ -206,6 +229,56 @@ public sealed class DesignConditionDatabaseService
         await SetVersionAsync(connection, CurrentSchemaVersion, transaction);
         await transaction.CommitAsync();
         await ExecuteAsync(connection, "PRAGMA journal_mode = WAL");
+    }
+
+    private static async Task InitializeDrawingTablesAsync(SqliteConnection connection, SqliteTransaction transaction, int version)
+    {
+        // V5、V6 将图幅和数量存在两列中。先整体校验再按原顺序拆行，整个升级使用同一事务。
+        IReadOnlyList<DrawingRecord> legacy = [];
+        if (version >= 5)
+        {
+            await ValidateDrawingSchemaAsync(connection, transaction, DrawingSchemaSql(version));
+            legacy = DrawingRecordData.Read(connection, version, transaction).ToArray();
+            await ExecuteAsync(connection, "ALTER TABLE DrawingRecords RENAME TO DrawingRecordsLegacy", transaction);
+        }
+
+        await ExecuteAsync(connection, """
+            CREATE TABLE DrawingRecords (
+                Id TEXT NOT NULL PRIMARY KEY,
+                Year INTEGER NOT NULL CHECK (typeof(Year) = 'integer' AND Year BETWEEN 1 AND 9999),
+                ProjectNumber TEXT NOT NULL CHECK (trim(ProjectNumber) <> ''),
+                Discipline TEXT NOT NULL CHECK (trim(Discipline) <> ''),
+                Responsibility TEXT NOT NULL CHECK (Responsibility IN ('设计', '校核', '审核', '审定')),
+                CreatedAt TEXT NOT NULL,
+                UpdatedAt TEXT NOT NULL
+            );
+            CREATE TABLE DrawingRecordLines (
+                RecordId TEXT NOT NULL REFERENCES DrawingRecords(Id) ON DELETE CASCADE,
+                SortOrder INTEGER NOT NULL CHECK (typeof(SortOrder) = 'integer' AND SortOrder >= 0),
+                DrawingName TEXT NOT NULL DEFAULT '',
+                DrawingSize TEXT NOT NULL CHECK (trim(DrawingSize) <> ''),
+                DrawingCount INTEGER NOT NULL CHECK (typeof(DrawingCount) = 'integer' AND DrawingCount BETWEEN 1 AND 2147483647),
+                SignedDate TEXT CHECK (SignedDate IS NULL OR (
+                    length(SignedDate) = 10 AND SignedDate BETWEEN '0001-01-01' AND '9999-12-31'
+                    AND date(SignedDate, '+0 days') IS NOT NULL AND date(SignedDate, '+0 days') = SignedDate)),
+                IssueDate TEXT CHECK (IssueDate IS NULL OR (
+                    length(IssueDate) = 10 AND IssueDate BETWEEN '0001-01-01' AND '9999-12-31'
+                    AND date(IssueDate, '+0 days') IS NOT NULL AND date(IssueDate, '+0 days') = IssueDate)),
+                PRIMARY KEY (RecordId, SortOrder)
+            );
+            """, transaction);
+
+        if (version < 5) return;
+        // V5 的创建时间可能含有时区，取原字符串年份，避免转换到本地时间时跨年。
+        var yearSql = version == 5 ? DrawingRecordData.CreatedYearSql : "Year";
+        await ExecuteAsync(connection, $"""
+            INSERT INTO DrawingRecords (Id, Year, ProjectNumber, Discipline, Responsibility, CreatedAt, UpdatedAt)
+            SELECT lower(Id), {yearSql}, ProjectNumber, Discipline, Responsibility, CreatedAt, UpdatedAt
+            FROM DrawingRecordsLegacy
+            """, transaction);
+        foreach (var record in legacy)
+            await DrawingRecordData.InsertLinesAsync(connection, transaction, record);
+        await ExecuteAsync(connection, "DROP TABLE DrawingRecordsLegacy", transaction);
     }
 
     public async Task CheckpointAsync()
@@ -271,9 +344,14 @@ public sealed class DesignConditionDatabaseService
         {
             throw new InvalidOperationException("设计条件数据库包含无效归档类型或接受日期。");
         }
+        await ValidateDrawingSchemaAsync(connection, transaction, DrawingRecordSchemaSql);
+    }
+
+    private static async Task ValidateDrawingSchemaAsync(SqliteConnection connection, SqliteTransaction transaction, string schemaSql)
+    {
         await using var drawings = connection.CreateCommand();
         drawings.Transaction = transaction;
-        drawings.CommandText = DrawingRecordSchemaSql;
+        drawings.CommandText = schemaSql;
         if (Convert.ToInt32(await drawings.ExecuteScalarAsync()) != 1)
             throw new InvalidOperationException("设计文件数据库初始化失败：图纸量记录表结构不完整。");
     }

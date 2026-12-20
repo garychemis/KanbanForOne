@@ -19,6 +19,8 @@ public sealed class ReviewOpinionsViewModel : ObservableObject
     private string _projectNumber = string.Empty;
     private string _discipline = string.Empty;
     private string _role = "校核";
+    private DateTime _initialReviewDate = DateTime.Today;
+    private DateTime? _reviewDate;
     private string _designFileName = string.Empty;
     private string _content = string.Empty;
     private string _searchText = string.Empty;
@@ -33,6 +35,7 @@ public sealed class ReviewOpinionsViewModel : ObservableObject
         _options = options;
         _notifications = notifications;
         _dialogs = dialogs;
+        _reviewDate = _initialReviewDate;
         SaveCommand = new RelayCommand(SaveAsync, _ => CanSave);
         DeleteCommand = new RelayCommand(DeleteAsync, _ => IsEditing);
         NewCommand = new RelayCommand(_ => Open(null), _ => IsEditing || HasChanges);
@@ -77,6 +80,15 @@ public sealed class ReviewOpinionsViewModel : ObservableObject
         set => SetField(ref _role, value);
     }
 
+    public DateTime? ReviewDate
+    {
+        get => _reviewDate;
+        set
+        {
+            if (SetProperty(ref _reviewDate, value?.Date)) NotifyEditorChanged();
+        }
+    }
+
     public string DesignFileName
     {
         get => _designFileName;
@@ -105,6 +117,7 @@ public sealed class ReviewOpinionsViewModel : ObservableObject
         ProjectNumber != (_editing?.ProjectNumber ?? string.Empty) ||
         Discipline != (_editing?.Discipline ?? string.Empty) ||
         Role != (_editing?.Role ?? Roles[0]) ||
+        ReviewDate != _initialReviewDate ||
         DesignFileName != (_editing?.DesignFileName ?? string.Empty) ||
         Content != (_editing?.Content ?? string.Empty);
 
@@ -115,6 +128,7 @@ public sealed class ReviewOpinionsViewModel : ObservableObject
             if (string.IsNullOrWhiteSpace(ProjectNumber)) return "请填写项目号";
             if (string.IsNullOrWhiteSpace(Discipline)) return "请选择或输入专业";
             if (!Roles.Contains(Role)) return "请选择校核或审核";
+            if (ReviewDate is null) return "请选择校审日期";
             if (string.IsNullOrWhiteSpace(Content)) return "请填写意见";
             return null;
         }
@@ -125,6 +139,9 @@ public sealed class ReviewOpinionsViewModel : ObservableObject
 
     public async Task EnsureLoadedAsync()
     {
+        // 跨日重新进入时只刷新空白表单，不改动草稿或已有意见。
+        if (!IsEditing && !HasChanges && ReviewDate != DateTime.Today) SetEditor(null);
+
         if (!_isLoaded)
         {
             _allOpinions = await _repository.GetAllAsync();
@@ -161,6 +178,8 @@ public sealed class ReviewOpinionsViewModel : ObservableObject
     private void SetEditor(ReviewOpinion? opinion)
     {
         _editing = opinion;
+        _initialReviewDate = opinion?.ReviewDate ?? DateTime.Today;
+        ReviewDate = _initialReviewDate;
         ProjectNumber = opinion?.ProjectNumber ?? string.Empty;
         Discipline = opinion?.Discipline ?? string.Empty;
         Role = opinion?.Role ?? Roles[0];
@@ -188,14 +207,17 @@ public sealed class ReviewOpinionsViewModel : ObservableObject
 
     internal async Task SaveAsync()
     {
-        if (!CanSave) return;
+        if (!CanSave || ReviewDate is not { } reviewDate) return;
 
         var now = DateTime.Now;
         var opinion = new ReviewOpinion(
             EditingId ?? Guid.NewGuid(),
             WorkHourValueConverter.NormalizeProjectNumber(ProjectNumber),
             Discipline.Trim(), Role, Content.Trim(), _editing?.CreatedAt ?? now, now,
-            ReviewOpinion.NormalizeDesignFileName(DesignFileName));
+            ReviewOpinion.NormalizeDesignFileName(DesignFileName))
+        {
+            ReviewDate = reviewDate
+        };
         await _repository.UpsertAsync(opinion);
         _allOpinions = [opinion, .. _allOpinions.Where(item => item.Id != opinion.Id)];
         SetEditor(null);

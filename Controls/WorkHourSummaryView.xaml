@@ -249,6 +249,29 @@
             <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         </Style>
 
+        <Style x:Key="RecordButton" TargetType="Button" BasedOn="{StaticResource ListCardButtonStyle}">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocusStyle}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" Padding="8,0"
+                                BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="0,0,0,1">
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource WorkHourModuleHoverBrush}" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource SelectedBackgroundBrush}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
         <Style x:Key="SummaryProgressStyle" TargetType="{x:Type ProgressBar}">
             <Setter Property="Height" Value="8" />
             <Setter Property="Background" Value="{DynamicResource BorderBrushSoft}" />
@@ -324,12 +347,17 @@
 
         <Style x:Key="SummaryRowStyle" TargetType="{x:Type DataGridRow}">
             <Setter Property="Height" Value="44" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="ToolTip" Value="查看原始记录" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
             <Setter Property="BorderThickness" Value="0" />
             <Style.Triggers>
+                <DataTrigger Binding="{Binding EntryCount}" Value="1">
+                    <Setter Property="ToolTip" Value="编辑人工时" />
+                </DataTrigger>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+                    <Setter Property="Background" Value="{DynamicResource WorkHourModuleHoverBrush}" />
                 </Trigger>
                 <Trigger Property="IsSelected" Value="True">
                     <Setter Property="Background" Value="{DynamicResource SelectedBackgroundBrush}" />
@@ -719,7 +747,10 @@
                                           Visibility="{Binding HasSummaries, Converter={StaticResource BooleanToVisibilityConverterEx}}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Border BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="0,0,0,1">
+                                        <Button x:Name="OpenGroup" CommandParameter="{Binding}"
+                                                Command="{Binding DataContext.OpenSummaryCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                Style="{StaticResource RecordButton}" ToolTip="查看原始记录"
+                                                AutomationProperties.Name="{Binding CombinationDisplay}">
                                             <Grid Height="56">
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="176" />
@@ -754,7 +785,21 @@
                                                                Text="小时" />
                                                 </StackPanel>
                                             </Grid>
-                                        </Border>
+                                        </Button>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding EntryCount}" Value="1">
+                                                <Setter TargetName="OpenGroup" Property="ToolTip" Value="编辑人工时" />
+                                            </DataTrigger>
+                                            <DataTrigger Value="True">
+                                                <DataTrigger.Binding>
+                                                    <MultiBinding Converter="{StaticResource FilterSelectedBackgroundConverter}" ConverterParameter="IsSelected">
+                                                        <Binding Path="DataContext.SelectedSummary" RelativeSource="{RelativeSource AncestorType=ItemsControl}" />
+                                                        <Binding />
+                                                    </MultiBinding>
+                                                </DataTrigger.Binding>
+                                                <Setter TargetName="OpenGroup" Property="Background" Value="{DynamicResource WorkHourModuleHoverBrush}" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
@@ -775,7 +820,8 @@
                     </Grid>
                 </Border>
 
-                <Border Grid.Column="2" Padding="16" Style="{StaticResource SummaryPanelStyle}">
+                <Border Grid.Column="2" Padding="16" Style="{StaticResource SummaryPanelStyle}"
+                        Visibility="{Binding IsShowingEntries, Converter={StaticResource BooleanToVisibilityConverterEx}, ConverterParameter=Invert}">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -788,6 +834,9 @@
                             <StackPanel HorizontalAlignment="Right"
                                         VerticalAlignment="Center"
                                         Orientation="Horizontal">
+                                <TextBlock Text="点击行查看或编辑" Margin="0,0,12,0" Style="{StaticResource AppMetaTextStyle}"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           Visibility="{Binding CanOpenRecords, Converter={StaticResource BooleanToVisibilityConverterEx}}" />
                                 <TextBlock FontSize="11"
                                            Foreground="{DynamicResource TextSecondaryBrush}"
                                            Style="{StaticResource AppNumericTextStyle}"
@@ -798,8 +847,10 @@
                                            Text="项" />
                             </StackPanel>
                         </Grid>
-                        <DataGrid Grid.Row="2"
+                        <DataGrid x:Name="SummaryGrid" Grid.Row="2"
                                   AutoGenerateColumns="False"
+                                  PreviewMouseLeftButtonUp="OnSummaryMouseUp" PreviewKeyDown="OnSummaryKeyDown"
+                                  IsEnabled="{Binding CanOpenRecords}"
                                   ItemsSource="{Binding Summaries}"
                                   Style="{StaticResource SummaryDataGridStyle}">
                             <DataGrid.Columns>
@@ -836,16 +887,101 @@
                                                         HeaderStyle="{StaticResource SummaryNumericColumnHeaderStyle}">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
-                                            <TextBlock HorizontalAlignment="Right"
-                                                       VerticalAlignment="Center"
-                                                       Style="{StaticResource AppNumericTextStyle}"
-                                                       Text="{Binding EntryCount}" />
+                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                <TextBlock Style="{StaticResource AppNumericTextStyle}" Text="{Binding EntryCount}"
+                                                           Foreground="{DynamicResource WorkHourModuleTextBrush}" />
+                                                <TextBlock Margin="6,0,0,0" FontSize="11" VerticalAlignment="Center"
+                                                           FontFamily="{StaticResource AppIconFontFamily}"
+                                                           Foreground="{DynamicResource WorkHourModuleTextBrush}">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Text" Value="&#xE76C;" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding EntryCount}" Value="1">
+                                                                    <Setter Property="Text" Value="&#xE70F;" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </StackPanel>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
                             </DataGrid.Columns>
                         </DataGrid>
                     </Grid>
+                </Border>
+
+                <Border Grid.Column="2" Padding="16" Style="{StaticResource SummaryPanelStyle}"
+                        Visibility="{Binding IsShowingEntries, Converter={StaticResource BooleanToVisibilityConverterEx}}">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" LastChildFill="False" Margin="-6,-4,0,6">
+                            <Button x:Name="BackToSummaries" Command="{Binding CloseEntriesCommand}"
+                                    Style="{StaticResource SummaryQuietButtonStyle}" Height="28"
+                                    AutomationProperties.Name="返回汇总明细">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE72B;" FontFamily="{StaticResource AppIconFontFamily}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="汇总明细" FontWeight="SemiBold" />
+                                </StackPanel>
+                            </Button>
+                            <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Style="{StaticResource AppNumericTextStyle}"
+                                       Foreground="{DynamicResource WorkHourModuleTextBrush}">
+                                <TextBlock.Text>
+                                    <MultiBinding StringFormat="{}{0} 条记录 · {1}">
+                                        <Binding Path="SelectedSummary.EntryCount" />
+                                        <Binding Path="SelectedSummary.TotalHoursDisplay" />
+                                    </MultiBinding>
+                                </TextBlock.Text>
+                            </TextBlock>
+                        </DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="{Binding SelectedSummary.CombinationDisplay}" Margin="2,0,0,12"
+                                   ToolTip="{Binding SelectedSummary.CombinationDisplay}" TextTrimming="CharacterEllipsis"
+                                   Style="{StaticResource AppSectionTitleTextStyle}" />
+                        <ListBox x:Name="EntryList" ItemsSource="{Binding Entries}" AutomationProperties.Name="原始工时记录"
+                                 Background="Transparent" BorderThickness="0" Padding="0"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.VirtualizationMode="Recycling">
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="Focusable" Value="False" />
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListBoxItem">
+                                                <ContentPresenter />
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Button x:Name="EditEntry" Style="{StaticResource RecordButton}" CommandParameter="{Binding}"
+                                            Command="{Binding DataContext.EditEntryCommand, RelativeSource={RelativeSource AncestorType=ListBox}}">
+                                        <Button.ToolTip>
+                                            <TextBlock Text="{Binding CreatedAt, StringFormat=录入时间 {0:yyyy-MM-dd HH:mm:ss}}" />
+                                        </Button.ToolTip>
+                                        <Grid Height="58">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                                <TextBlock Text="{Binding WorkDate, StringFormat={}{0:yyyy-MM-dd}}" Style="{StaticResource AppNumericTextStyle}" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding Remark}" ToolTip="{Binding Remark}" TextTrimming="CharacterEllipsis"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0"
+                                                           Visibility="{Binding HasRemark, Converter={StaticResource BooleanToVisibilityConverterEx}}" />
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="1" Text="{Binding HoursDisplay}" VerticalAlignment="Center"
+                                                       Style="{StaticResource AppNumericTextStyle}" FontWeight="SemiBold" />
+                                            <TextBlock Grid.Column="2" Margin="20,0,0,0" VerticalAlignment="Center" Text="编辑"
+                                                       Foreground="{DynamicResource WorkHourModuleTextBrush}" FontWeight="SemiBold" />
+                                        </Grid>
+                                    </Button>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
                 </Border>
             </Grid>
         </Grid>

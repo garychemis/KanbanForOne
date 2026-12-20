@@ -66,6 +66,7 @@ namespace KanbanForOne
 
             // 页面 ViewModel
             services.AddSingleton<WorkHourOptionsViewModel>();
+            services.AddSingleton<WorkHourEntryEditor>();
             services.AddSingleton<ReviewOpinionsViewModel>();
             services.AddSingleton<DesignConditionViewModel>();
             services.AddSingleton<DesignConditionCalendarSectionViewModel>();
@@ -78,7 +79,8 @@ namespace KanbanForOne
                 sp.GetRequiredService<WorkHourRepository>(),
                 sp.GetRequiredService<WorkHourExportService>(),
                 message => sp.GetRequiredService<NotificationService>().Notify(message),
-                sp.GetRequiredService<IFilePickerService>()));
+                sp.GetRequiredService<IFilePickerService>(),
+                sp.GetRequiredService<WorkHourEntryEditor>()));
             services.AddSingleton<MainWindowViewModel>();
 
             Services = services.BuildServiceProvider();

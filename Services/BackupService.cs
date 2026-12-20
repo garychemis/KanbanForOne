@@ -394,7 +394,7 @@ public sealed class BackupService
         {
             version.CommandText = "PRAGMA user_version";
             schemaVersion = Convert.ToInt32(version.ExecuteScalar());
-            if (schemaVersion is not (4 or 5 or DatabaseService.CurrentSchemaVersion))
+            if (schemaVersion is < 4 or > DatabaseService.CurrentSchemaVersion)
             {
                 throw new InvalidDataException("核心备份数据库版本与当前应用不匹配。");
             }
@@ -418,10 +418,12 @@ public sealed class BackupService
             using var reader = columns.ExecuteReader();
             var actual = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             while (reader.Read()) actual.Add(reader.GetString(1));
-            // V5 已有意见表，V6 才追加可选的设计文件名称。
-            if (requiredColumns.Any(column => !actual.Contains(column) &&
-                    !(schemaVersion < 6 && table == "ReviewOpinions" && column == "DesignFileName")))
+            // V5 引入意见表，V6 增加设计文件名称，V7 增加校审日期。
+            foreach (var column in requiredColumns)
             {
+                if (actual.Contains(column)) continue;
+                if (table == "ReviewOpinions" && column == "DesignFileName" && schemaVersion < 6) continue;
+                if (table == "ReviewOpinions" && column == "ReviewDate" && schemaVersion < 7) continue;
                 throw new InvalidDataException($"核心备份数据库的 {table} 表字段不完整。");
             }
         }

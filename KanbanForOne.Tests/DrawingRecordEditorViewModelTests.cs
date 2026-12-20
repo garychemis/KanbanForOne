@@ -9,6 +9,11 @@ public sealed class DrawingRecordEditorViewModelTests
     public void New_record_requires_project_discipline_and_a_supported_role()
     {
         var editor = new DrawingRecordEditorViewModel(null, ["P-100"], ["设备"]);
+        Assert.Equal(DateTime.Today.Year.ToString(), editor.Year);
+        var row = Assert.Single(editor.DrawingRows);
+        Assert.Empty(row.DrawingName);
+        Assert.Null(row.SignedDate);
+        Assert.Null(row.IssueDate);
         Assert.Equal(new[] { "设计", "校核", "审核", "审定" }, editor.Responsibilities);
         Assert.Equal("设计", editor.Responsibility);
         Assert.False(editor.RequestDelete());
@@ -36,13 +41,79 @@ public sealed class DrawingRecordEditorViewModelTests
     }
 
     [Fact]
+    public void Year_is_required_and_independent_of_optional_dates()
+    {
+        var editor = new DrawingRecordEditorViewModel(null, [], []) { ProjectNumber = "P1", Discipline = "设备" };
+        editor.DrawingRows[0].DrawingSize = "A1";
+        foreach (var year in new[] { "", "0", "2025年", "10000", "-1" })
+        {
+            editor.Year = year;
+            Assert.False(editor.TrySave());
+            Assert.Contains("年份", editor.ValidationMessage);
+        }
+        editor.Year = "2011";
+        editor.DrawingRows[0].IssueDate = new DateTime(2026, 2, 1, 18, 0, 0);
+        Assert.True(editor.TrySave());
+        Assert.Equal(2011, editor.Result!.Year);
+        var saved = Assert.Single(editor.Result.DrawingSpecifications);
+        Assert.Null(saved.SignedDate);
+        Assert.Equal(new DateTime(2026, 2, 1), saved.IssueDate);
+    }
+
+    [Fact]
+    public void Project_can_add_multiple_rows_before_selecting_sizes_and_keep_same_size_drawings_separate()
+    {
+        var editor = new DrawingRecordEditorViewModel(null, [], []) { ProjectNumber = "P1", Discipline = "配管" };
+        var first = Assert.Single(editor.DrawingRows);
+        var second = editor.AddDrawingRow();
+        Assert.NotSame(first, second);
+        first.DrawingName = " 泵房管道布置图 ";
+        first.SignedDate = new DateTime(2026, 12, 28, 15, 0, 0);
+        second.DrawingName = "泵房管道轴测图";
+        second.IssueDate = new DateTime(2027, 1, 4);
+
+        first.DrawingSize = "A1";
+        first.DrawingCountText = "3";
+        Assert.False(editor.TrySave());
+        Assert.Contains("第 2 行", editor.ValidationMessage);
+        Assert.Contains("图幅", editor.ValidationMessage);
+        second.DrawingSize = "a1";
+        second.DrawingCountText = "2";
+        Assert.Equal(5, editor.TotalDrawingCount);
+        Assert.Equal(5m, editor.TotalFoldedA1);
+        Assert.True(editor.TrySave());
+        var record = editor.Result!;
+        Assert.Equal(5, record.DrawingCount);
+        Assert.Equal(5m, record.FoldedA1);
+        Assert.Collection(record.DrawingSpecifications,
+            line => Assert.Equal(new DrawingRecordLine("A1", 3, "泵房管道布置图", new DateTime(2026, 12, 28)), line),
+            line => Assert.Equal(new DrawingRecordLine("A1", 2, "泵房管道轴测图", null, new DateTime(2027, 1, 4)), line));
+
+        var reopened = new DrawingRecordEditorViewModel(record, [], []);
+        var retained = reopened.DrawingRows[1];
+        Assert.Equal("泵房管道布置图", reopened.DrawingRows[0].DrawingName);
+        Assert.Equal(new DateTime(2026, 12, 28), reopened.DrawingRows[0].SignedDate);
+        Assert.Null(reopened.DrawingRows[0].IssueDate);
+        Assert.Null(retained.SignedDate);
+        Assert.Equal(new DateTime(2027, 1, 4), retained.IssueDate);
+        reopened.RemoveDrawingRowCommand.Execute(reopened.DrawingRows[0]);
+        Assert.Same(retained, Assert.Single(reopened.DrawingRows));
+        retained.IssueDate = null;
+        retained.DrawingName = "轴测图";
+        Assert.True(reopened.TrySave());
+        Assert.Equal(record.Id, reopened.Result!.Id);
+        Assert.Equal(new DrawingRecordLine("A1", 2, "轴测图"), Assert.Single(reopened.Result.DrawingSpecifications));
+        Assert.Equal(2, record.DrawingSpecifications.Count);
+        Assert.Equal(new DateTime(2027, 1, 4), record.DrawingSpecifications[1].IssueDate);
+    }
+
+    [Fact]
     public void Live_totals_use_condition_factors_and_react_to_row_edits_and_removal()
     {
         var editor = new DrawingRecordEditorViewModel(null, [], []) { ProjectNumber = "P1", Discipline = "配管" };
         Assert.Equal(DesignConditionDrawingSizeCatalog.Names, editor.DrawingSizes);
         var first = Assert.Single(editor.DrawingRows);
         Assert.Equal("1", first.DrawingCountText);
-        Assert.Same(first, editor.AddDrawingRow());
         Assert.Null(first.FoldedA1);
         Assert.Equal(0, editor.TotalDrawingCount);
         Assert.False(editor.TrySave());
@@ -76,7 +147,6 @@ public sealed class DrawingRecordEditorViewModelTests
     [InlineData("A2", "-1", "大于 0")]
     [InlineData("A2", "1.5", "大于 0")]
     [InlineData("未知", "1", "固定图幅")]
-    [InlineData("a1", "1", "重复")]
     [InlineData("A2", "2147483647", "超过")]
     public void Invalid_rows_cannot_be_saved(string size, string count, string message)
     {

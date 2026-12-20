@@ -8,6 +8,7 @@ public sealed class WorkHourSummaryViewModel : ObservableObject
 {
     private readonly WorkHourRepository _repository;
     private readonly WorkHourExportService _exportService;
+    private readonly WorkHourEntryEditor _editor;
     private readonly Action<string> _notify;
     private readonly IFilePickerService _filePickers;
     private bool _isMonthMode = true;
@@ -34,12 +35,14 @@ public sealed class WorkHourSummaryViewModel : ObservableObject
         WorkHourRepository repository,
         WorkHourExportService exportService,
         Action<string> notify,
-        IFilePickerService filePickers)
+        IFilePickerService filePickers,
+        WorkHourEntryEditor editor)
     {
         _repository = repository;
         _exportService = exportService;
         _notify = notify;
         _filePickers = filePickers;
+        _editor = editor;
 
         var firstOfMonth = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
         _rangeStartDate = firstOfMonth;
@@ -51,9 +54,18 @@ public sealed class WorkHourSummaryViewModel : ObservableObject
         GoToCurrentMonthCommand = new RelayCommand(GoToCurrentMonthAsync);
         RefreshCommand = new RelayCommand(RefreshAsync, _ => CanRefresh);
         ExportCommand = new RelayCommand(ExportAsync, _ => CanExport);
+        OpenSummaryCommand = new RelayCommand(OpenSummaryAsync, _ => CanOpenRecords);
+        EditEntryCommand = new RelayCommand(EditEntryAsync, _ => CanOpenRecords);
+        CloseEntriesCommand = new RelayCommand(() => SetEntries(null, []));
     }
 
     public ObservableCollection<WorkHourSummaryItem> Summaries { get; } = new();
+
+    public WorkHourSummaryItem? SelectedSummary { get; private set; }
+    public IReadOnlyList<WorkHourEntry> Entries { get; private set; } = [];
+    public bool IsShowingEntries => SelectedSummary is not null;
+
+    internal event Func<Task>? EntriesChanged;
 
     public IReadOnlyList<string> ProjectFilterOptions
     {
@@ -88,6 +100,10 @@ public sealed class WorkHourSummaryViewModel : ObservableObject
     public RelayCommand RefreshCommand { get; }
 
     public RelayCommand ExportCommand { get; }
+
+    public RelayCommand OpenSummaryCommand { get; }
+    public RelayCommand EditEntryCommand { get; }
+    public RelayCommand CloseEntriesCommand { get; }
 
     public string SelectedProjectFilter
     {
@@ -182,10 +198,9 @@ public sealed class WorkHourSummaryViewModel : ObservableObject
             {
                 OnPropertyChanged(nameof(IsEmpty));
                 OnPropertyChanged(nameof(CanRefresh));
-                OnPropertyChanged(nameof(CanExport));
                 OnPropertyChanged(nameof(CanUseDimensionFilters));
                 RefreshCommand.RaiseCanExecuteChanged();
-                ExportCommand.RaiseCanExecuteChanged();
+                NotifyResultCommands();
             }
         }
     }
@@ -212,7 +227,9 @@ public sealed class WorkHourSummaryViewModel : ObservableObject
 
     public bool CanRefresh => !IsLoading && TryGetSelectedRange(out _, out _);
 
-    public bool CanExport => !IsLoading && HasSummaries && !_isQueryDirty;
+    public bool CanOpenRecords => !IsLoading && HasSummaries && !_isQueryDirty;
+
+    public bool CanExport => CanOpenRecords;
 
     public int TotalHourUnits => Summaries.Sum(item => item.TotalHourUnits);
 
@@ -255,6 +272,61 @@ public sealed class WorkHourSummaryViewModel : ObservableObject
     public void Invalidate()
     {
         MarkQueryDirty();
+    }
+
+    private void SetEntries(WorkHourSummaryItem? summary, IReadOnlyList<WorkHourEntry> entries)
+    {
+        SelectedSummary = summary;
+        Entries = entries;
+        OnPropertyChanged(nameof(SelectedSummary));
+        OnPropertyChanged(nameof(Entries));
+        OnPropertyChanged(nameof(IsShowingEntries));
+    }
+
+    internal async Task OpenSummaryAsync(object? parameter)
+    {
+        if (!CanOpenRecords || parameter is not WorkHourSummaryItem summary || !Summaries.Contains(summary)) return;
+
+        var version = _queryVersion;
+        var entries = await _repository.GetBySummaryAsync(_currentStartDate, _currentEndDate, summary);
+        if (version != _queryVersion || !CanOpenRecords || !Summaries.Contains(summary)) return;
+
+        if (entries.Count == 1)
+        {
+            await EditAndRefreshAsync(entries[0]);
+        }
+        else if (entries.Count > 1)
+        {
+            SetEntries(summary, entries);
+        }
+        else
+        {
+            await RefreshAsync(null);
+        }
+    }
+
+    internal Task EditEntryAsync(object? parameter) =>
+        CanOpenRecords && parameter is WorkHourEntry entry && Entries.Contains(entry)
+            ? EditAndRefreshAsync(entry)
+            : Task.CompletedTask;
+
+    private async Task EditAndRefreshAsync(WorkHourEntry entry)
+    {
+        var version = _queryVersion;
+        try
+        {
+            IsLoading = true;
+            var result = await _editor.ShowAsync(entry, entry.WorkDate, startInEditMode: true);
+            if (result is null) return;
+
+            if (EntriesChanged is { } refreshCalendar) await refreshCalendar();
+            // 保存期间若用户改了区间，不能替他应用尚未确认的日期。
+            if (!_isQueryDirty) await RefreshAsync(null);
+        }
+        finally
+        {
+            if (version == _queryVersion) IsLoading = false;
+        }
     }
 
     private void SetQueryMode(object? parameter)
@@ -325,6 +397,7 @@ public sealed class WorkHourSummaryViewModel : ObservableObject
         try
         {
             IsLoading = true;
+            var previous = SelectedSummary;
             var summaries = await _repository.GetSummaryAsync(startDate, endDate);
             if (version != _queryVersion)
             {
@@ -339,9 +412,22 @@ public sealed class WorkHourSummaryViewModel : ObservableObject
             _isLoaded = true;
             _isQueryDirty = false;
             NotifyQueryStateChanged();
+
+            // 工时、日期或组合改变后，按原分组的三个字段重新定位，不依赖总数和行号。
+            if (previous is not null && Summaries.FirstOrDefault(item =>
+                    item.ProjectNumber == previous.ProjectNumber &&
+                    item.Discipline == previous.Discipline &&
+                    item.WorkActivity == previous.WorkActivity) is { } current)
+            {
+                var entries = await _repository.GetBySummaryAsync(startDate, endDate, current);
+                if (version == _queryVersion && !_isQueryDirty && entries.Count > 0)
+                    SetEntries(current, entries);
+            }
         }
         catch (Exception ex)
         {
+            if (version != _queryVersion) return;
+            MarkQueryDirty();
             _notify($"加载人工时汇总失败：{ex.Message}");
         }
         finally
@@ -423,15 +509,21 @@ public sealed class WorkHourSummaryViewModel : ObservableObject
 
     private void MarkQueryDirty()
     {
-        if (!_isQueryDirty)
-        {
-            _isQueryDirty = true;
-        }
+        _isQueryDirty = true;
+        if (IsShowingEntries) SetEntries(null, []);
 
         OnPropertyChanged(nameof(CanRefresh));
-        OnPropertyChanged(nameof(CanExport));
         OnPropertyChanged(nameof(CurrentRangeQueryDisplay));
         RefreshCommand.RaiseCanExecuteChanged();
+        NotifyResultCommands();
+    }
+
+    private void NotifyResultCommands()
+    {
+        OnPropertyChanged(nameof(CanOpenRecords));
+        OnPropertyChanged(nameof(CanExport));
+        OpenSummaryCommand.RaiseCanExecuteChanged();
+        EditEntryCommand.RaiseCanExecuteChanged();
         ExportCommand.RaiseCanExecuteChanged();
     }
 
@@ -444,7 +536,6 @@ public sealed class WorkHourSummaryViewModel : ObservableObject
         OnPropertyChanged(nameof(CanUseDimensionFilters));
         OnPropertyChanged(nameof(EmptyStateTitle));
         OnPropertyChanged(nameof(EmptyStateDescription));
-        OnPropertyChanged(nameof(CanExport));
         OnPropertyChanged(nameof(TotalHourUnits));
         OnPropertyChanged(nameof(TotalHoursValueDisplay));
         OnPropertyChanged(nameof(TotalHoursDisplay));
@@ -453,17 +544,16 @@ public sealed class WorkHourSummaryViewModel : ObservableObject
         OnPropertyChanged(nameof(MaxSummaryHourUnits));
         OnPropertyChanged(nameof(CurrentDateRangeDisplay));
         OnPropertyChanged(nameof(CurrentRangeQueryDisplay));
-        ExportCommand.RaiseCanExecuteChanged();
+        NotifyResultCommands();
     }
 
     private void NotifyQueryStateChanged()
     {
         OnPropertyChanged(nameof(HasUnfilteredSummaries));
         OnPropertyChanged(nameof(CanUseDimensionFilters));
-        OnPropertyChanged(nameof(CanExport));
         OnPropertyChanged(nameof(CurrentDateRangeDisplay));
         OnPropertyChanged(nameof(CurrentRangeQueryDisplay));
-        ExportCommand.RaiseCanExecuteChanged();
+        NotifyResultCommands();
     }
 
     private void SetDimensionFilter(ref string field, string? value, string propertyName)
@@ -550,6 +640,7 @@ public sealed class WorkHourSummaryViewModel : ObservableObject
 
     private void ApplyDimensionFilters()
     {
+        if (IsShowingEntries) SetEntries(null, []);
         var filtered = _allSummaries
             .Where(item => MatchesDimensionFilters(
                 item.ProjectNumber,

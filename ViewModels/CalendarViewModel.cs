@@ -13,12 +13,11 @@ public sealed class CalendarViewModel : ObservableObject
 {
     private readonly BoardViewModel _board;
     private readonly WorkHourRepository _workHourRepository;
-    private readonly WorkHourOptionsViewModel _workHourOptions;
+    private readonly WorkHourEntryEditor _workHourEditor;
     private readonly WorkHourSummaryViewModel _workHourSummary;
     private readonly NotificationService _notifications;
     private readonly WorkspaceFilterState _filter;
     private readonly DesignConditionCalendarSectionViewModel _designConditions;
-    private readonly IDialogService _dialogs;
     private DateTime _calendarMonth = new(DateTime.Today.Year, DateTime.Today.Month, 1);
     private DateTime _selectedCalendarDate = DateTime.Today;
     private string _calendarViewMode = "Month";
@@ -27,21 +26,20 @@ public sealed class CalendarViewModel : ObservableObject
     public CalendarViewModel(
         BoardViewModel board,
         WorkHourRepository workHourRepository,
-        WorkHourOptionsViewModel workHourOptions,
+        WorkHourEntryEditor workHourEditor,
         WorkHourSummaryViewModel workHourSummary,
         NotificationService notifications,
         WorkspaceFilterState filter,
-        DesignConditionCalendarSectionViewModel designConditions,
-        IDialogService dialogs)
+        DesignConditionCalendarSectionViewModel designConditions)
     {
         _board = board;
         _workHourRepository = workHourRepository;
-        _workHourOptions = workHourOptions;
+        _workHourEditor = workHourEditor;
         _workHourSummary = workHourSummary;
+        _workHourSummary.EntriesChanged += LoadSelectedWorkHoursAsync;
         _notifications = notifications;
         _filter = filter;
         _designConditions = designConditions;
-        _dialogs = dialogs;
         _designConditions.SummariesChanged += (_, _) => ApplyDesignConditionSummaries();
 
         _board.DataChanged += refreshCalendar =>
@@ -342,67 +340,18 @@ public sealed class CalendarViewModel : ObservableObject
 
     private async Task ShowWorkHourDialogAsync(WorkHourEntry? entry)
     {
-        var result = _dialogs.EditWorkHourEntry(
-            entry,
-            SelectedCalendarDate,
-            _workHourOptions.WorkDisciplines,
-            _workHourOptions.WorkActivities);
+        var result = await _workHourEditor.ShowAsync(entry, SelectedCalendarDate);
+        if (result is null) return;
 
-        if (result is null || result.Action == WorkHourDialogAction.None)
-        {
-            return;
-        }
-
-        if (result.Action == WorkHourDialogAction.Delete)
-        {
-            await _workHourRepository.DeleteAsync(result.Id);
-            _workHourSummary.Invalidate();
-            await LoadSelectedWorkHoursAsync();
-            _notifications.Notify("已删除人工时记录");
-            return;
-        }
-
-        var otherUnits = await _workHourRepository.GetTotalUnitsByDateAsync(
-            result.WorkDate,
-            entry?.Id);
-        if (otherUnits + result.HourUnits > WorkHourValueConverter.MaximumEntryUnits &&
-            !_dialogs.Confirm(
-                "当天工时超过 24 小时",
-                $"保存后 {result.WorkDate:yyyy/M/d} 的总工时将超过 24 小时，是否继续？",
-                "继续保存"))
-        {
-            _notifications.Notify("已取消保存人工时");
-            return;
-        }
-
-        var now = DateTime.Now;
-        var savedEntry = new WorkHourEntry
-        {
-            Id = result.Id,
-            WorkDate = result.WorkDate,
-            ProjectNumber = WorkHourValueConverter.NormalizeProjectNumber(result.ProjectNumber),
-            Discipline = result.Discipline.Trim(),
-            WorkActivity = result.WorkActivity.Trim(),
-            HourUnits = result.HourUnits,
-            Remark = result.Remark.Trim(),
-            CreatedAt = result.CreatedAt,
-            UpdatedAt = now
-        };
-
-        await _workHourOptions.AddOptionsFromEntryAsync(savedEntry.Discipline, savedEntry.WorkActivity);
-        await _workHourRepository.UpsertAsync(savedEntry);
         _workHourSummary.Invalidate();
-
-        if (savedEntry.WorkDate != SelectedCalendarDate)
+        if (result.Action == WorkHourDialogAction.Save && result.WorkDate != SelectedCalendarDate)
         {
-            SelectCalendarDate(savedEntry.WorkDate);
+            SelectCalendarDate(result.WorkDate);
         }
         else
         {
             await LoadSelectedWorkHoursAsync();
         }
-
-        _notifications.Notify(entry is null ? "已添加人工时" : "已保存人工时");
     }
 
     private async Task LoadSelectedWorkHoursAsync()

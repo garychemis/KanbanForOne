@@ -1,3 +1,4 @@
+using System.Globalization;
 using KanbanForOne.Models;
 
 namespace KanbanForOne.Services;
@@ -11,7 +12,7 @@ public sealed class ReviewOpinionRepository(DatabaseService database)
         await using var command = connection.CreateCommand();
         command.CommandText =
             """
-            SELECT Id, ProjectNumber, Discipline, Role, Content, CreatedAt, UpdatedAt, DesignFileName
+            SELECT Id, ProjectNumber, Discipline, Role, Content, CreatedAt, UpdatedAt, DesignFileName, ReviewDate
             FROM ReviewOpinions
             ORDER BY UpdatedAt DESC, Id
             """;
@@ -28,7 +29,10 @@ public sealed class ReviewOpinionRepository(DatabaseService database)
                 reader.GetString(4),
                 SqliteMapper.ReadDate(reader, 5),
                 SqliteMapper.ReadDate(reader, 6),
-                reader.GetString(7)));
+                reader.GetString(7))
+            {
+                ReviewDate = DateTime.ParseExact(reader.GetString(8), "yyyy-MM-dd", CultureInfo.InvariantCulture)
+            });
         }
 
         return opinions;
@@ -49,14 +53,15 @@ public sealed class ReviewOpinionRepository(DatabaseService database)
         await using var command = connection.CreateCommand();
         command.CommandText =
             """
-            INSERT INTO ReviewOpinions (Id, ProjectNumber, Discipline, Role, Content, CreatedAt, UpdatedAt, DesignFileName)
-            VALUES ($id, $projectNumber, $discipline, $role, $content, $createdAt, $updatedAt, $designFileName)
+            INSERT INTO ReviewOpinions (Id, ProjectNumber, Discipline, Role, Content, CreatedAt, UpdatedAt, DesignFileName, ReviewDate)
+            VALUES ($id, $projectNumber, $discipline, $role, $content, $createdAt, $updatedAt, $designFileName, $reviewDate)
             ON CONFLICT(Id) DO UPDATE SET
                 ProjectNumber = excluded.ProjectNumber,
                 Discipline = excluded.Discipline,
                 Role = excluded.Role,
                 Content = excluded.Content,
                 DesignFileName = excluded.DesignFileName,
+                ReviewDate = excluded.ReviewDate,
                 UpdatedAt = excluded.UpdatedAt
             """;
         command.Parameters.AddWithValue("$id", opinion.Id.ToString());
@@ -65,6 +70,7 @@ public sealed class ReviewOpinionRepository(DatabaseService database)
         command.Parameters.AddWithValue("$role", opinion.Role);
         command.Parameters.AddWithValue("$content", opinion.Content);
         command.Parameters.AddWithValue("$designFileName", ReviewOpinion.NormalizeDesignFileName(opinion.DesignFileName));
+        command.Parameters.AddWithValue("$reviewDate", opinion.ReviewDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("$createdAt", SqliteMapper.DbDate(opinion.CreatedAt));
         command.Parameters.AddWithValue("$updatedAt", SqliteMapper.DbDate(opinion.UpdatedAt));
         await command.ExecuteNonQueryAsync();

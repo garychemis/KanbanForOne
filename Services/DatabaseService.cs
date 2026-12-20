@@ -6,7 +6,7 @@ namespace KanbanForOne.Services;
 
 public sealed class DatabaseService
 {
-    internal const int CurrentSchemaVersion = 6;
+    internal const int CurrentSchemaVersion = 7;
 
     private static readonly string[] CreateTableCommands =
     [
@@ -95,7 +95,8 @@ public sealed class DatabaseService
             Content TEXT NOT NULL,
             CreatedAt TEXT NOT NULL,
             UpdatedAt TEXT NOT NULL,
-            DesignFileName TEXT NOT NULL DEFAULT ''
+            DesignFileName TEXT NOT NULL DEFAULT '',
+            ReviewDate TEXT NOT NULL
         )
         """
     ];
@@ -177,7 +178,7 @@ public sealed class DatabaseService
             "CreatedAt",
             "UpdatedAt"
         ],
-        ["ReviewOpinions"] = ["Id", "ProjectNumber", "Discipline", "Role", "Content", "CreatedAt", "UpdatedAt", "DesignFileName"]
+        ["ReviewOpinions"] = ["Id", "ProjectNumber", "Discipline", "Role", "Content", "CreatedAt", "UpdatedAt", "DesignFileName", "ReviewDate"]
     };
 
     private readonly string? _databasePathOverride;
@@ -310,6 +311,15 @@ public sealed class DatabaseService
         if (fromVersion < 6)
         {
             await EnsureColumnAsync(connection, "ReviewOpinions", "DesignFileName", "TEXT NOT NULL DEFAULT ''");
+        }
+
+        if (fromVersion < 7)
+        {
+            await EnsureColumnAsync(connection, "ReviewOpinions", "ReviewDate", "TEXT NOT NULL DEFAULT ''");
+            // 取创建时间中原有的本地日期，避免按 UTC 换算时跨日。
+            await using var backfill = connection.CreateCommand();
+            backfill.CommandText = "UPDATE ReviewOpinions SET ReviewDate = substr(CreatedAt, 1, 10) WHERE ReviewDate = ''";
+            await backfill.ExecuteNonQueryAsync();
         }
 
         await EnsureColumnAsync(connection, "Tasks", "StartDate", "TEXT NULL");

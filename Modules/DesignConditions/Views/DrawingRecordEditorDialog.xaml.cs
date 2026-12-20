@@ -17,14 +17,24 @@ public partial class DrawingRecordEditorDialog : Window
 
     private void OnSaveClick(object sender, RoutedEventArgs e)
     {
+        // Ctrl+S 时也先让日期输入框提交手工输入的文本。
+        if (Specifications.IsKeyboardFocusWithin) SaveButton.Focus();
         if (_editor.TrySave()) DialogResult = true;
     }
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key != Key.S || Keyboard.Modifiers != ModifierKeys.Control) return;
-        e.Handled = true;
-        OnSaveClick(sender, e);
+        if (Keyboard.Modifiers != ModifierKeys.Control) return;
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            Specifications.AddRowAndFocus();
+        }
+        else if (e.Key == Key.S)
+        {
+            e.Handled = true;
+            OnSaveClick(sender, e);
+        }
     }
 
     private void OnDeleteClick(object sender, RoutedEventArgs e)

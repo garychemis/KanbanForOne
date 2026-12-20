@@ -10,6 +10,8 @@ public sealed record ReviewOpinion(
     DateTime UpdatedAt,
     string DesignFileName = "")
 {
+    public DateTime ReviewDate { get; init; } = CreatedAt.Date;
+
     internal static string NormalizeDesignFileName(string? value) =>
         (value ?? string.Empty).ReplaceLineEndings(" ").Trim();
 

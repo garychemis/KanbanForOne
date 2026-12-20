@@ -1,6 +1,7 @@
 namespace KanbanForOne.Modules.DesignConditions.Models;
 
 public sealed record DrawingRecordSummary(
+    int Year,
     string ProjectNumber,
     string Discipline,
     string Responsibility,

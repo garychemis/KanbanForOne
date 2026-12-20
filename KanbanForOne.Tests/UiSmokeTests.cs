@@ -103,6 +103,7 @@ public sealed class UiSmokeTests
 
             VerifyArchivePage(vm, boardView);
             VerifySummaryPage(vm, summaryView);
+            VerifySummaryEditing(window, vm, summaryView);
             VerifyCalendarChipRefresh(vm, calendarView);
             VerifyDesignConditionPageAndCalendar(vm, designConditionView, calendarView);
             VerifyConditionRowActivation(vm, designConditionView);
@@ -998,9 +999,7 @@ public sealed class UiSmokeTests
         SavePreview(receivedDialog, "Received-condition-validation");
         receivedDialog.Close();
 
-        var hours = (WorkHourEntryDialog)Activator.CreateInstance(
-            typeof(WorkHourEntryDialog), System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic,
-            null, new object?[] { null, DateTime.Today, new[] { "工艺", "设备" }, new[] { "设计", "校核" } }, null)!;
+        var hours = new WorkHourEntryDialog(null, DateTime.Today, ["工艺", "设备"], ["设计", "校核"]);
         hours.Owner = window;
         hours.Show();
         DoEvents();
@@ -1148,6 +1147,99 @@ public sealed class UiSmokeTests
         Assert.True(IsVisibleText(summaryView, "当前范围没有人工时"), "空态提示应渲染");
     }
 
+    private static void VerifySummaryEditing(MainWindow window, MainWindowViewModel main, WorkHourSummaryView view)
+    {
+        var repository = App.Services.GetRequiredService<WorkHourRepository>();
+        var vm = main.WorkHourSummary;
+        var today = main.Calendar.SelectedCalendarDate;
+        var otherDay = today.AddDays(today.Day == 1 ? 1 : -1);
+        WorkHourEntry Seed(DateTime date, string project, int units, string remark)
+        {
+            var entry = new WorkHourEntry
+            {
+                WorkDate = date, ProjectNumber = project, Discipline = "管道",
+                WorkActivity = "设计", HourUnits = units, Remark = remark
+            };
+            WaitForTask(repository.UpsertAsync(entry));
+            return entry;
+        }
+        var chosen = Seed(today, "P-2026-018", 250, "调整泵房管线标高");
+        Seed(otherDay, chosen.ProjectNumber, 175, "绘制支架详图");
+        var single = Seed(otherDay, "P-2026-012", 125, "核对设备接口");
+        vm.Invalidate();
+        WaitForTask(vm.EnsureLoadedAsync());
+        DoEvents();
+        var grid = (DataGrid)view.FindName("SummaryGrid");
+        var group = vm.Summaries.Single(item => item.EntryCount == 2);
+        var row = Assert.IsType<DataGridRow>(grid.ItemContainerGenerator.ContainerFromItem(group));
+        void Click(UIElement source) => source.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+        {
+            RoutedEvent = Mouse.PreviewMouseUpEvent
+        });
+        Click(FindVisualChild<DataGridColumnHeader>(grid)!);
+        Assert.Null(vm.SelectedSummary);
+        SavePreview(window, "Hours-groups");
+        Click(FindVisualChild<DataGridCell>(row)!);
+        WaitUntil(() => IsVisibleText(view, chosen.Remark));
+        Assert.Equal(group, vm.SelectedSummary);
+        var list = (ListBox)view.FindName("EntryList");
+        Assert.Equal(2, list.Items.Count);
+        SavePreview(window, "Hours-entries");
+
+        void Edit(Button button, WorkHourEntry expected, bool save)
+        {
+            Assert.True(button.IsEnabled);
+            Exception? failure = null;
+            bool opened = false;
+            window.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, () =>
+            {
+                var dialog = Application.Current.Windows.OfType<WorkHourEntryDialog>().SingleOrDefault();
+                if (dialog is null) return;
+                try
+                {
+                    opened = true;
+                    Assert.True(IsVisibleText(dialog, "编辑人工时"));
+                    Assert.Equal(expected.WorkDate, ((DatePicker)dialog.FindName("WorkDatePicker")).SelectedDate);
+                    Assert.Equal(expected.Remark, ((TextBox)dialog.FindName("RemarkTextBox")).Text);
+                    if (save)
+                    {
+                        WaitUntil(() => ((Grid)dialog.FindName("DialogChrome")).Opacity >= 0.99);
+                        ((TextBox)dialog.FindName("HoursTextBox")).Text = "3.25";
+                        SavePreview(dialog, "Hours-edit");
+                    }
+                    FindButtons(dialog).Single(b => b.IsVisible && Equals(b.Content, save ? "保存" : "取消"))
+                        .RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                }
+                catch (Exception ex)
+                {
+                    failure = ex;
+                    FindButtons(dialog).FirstOrDefault(b => b.IsVisible && Equals(b.Content, "取消"))
+                        ?.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                    if (dialog.IsVisible) dialog.Close();
+                }
+            });
+            button.Command.Execute(button.CommandParameter);
+            WaitUntil(() => !vm.IsLoading);
+            if (failure is not null) throw failure;
+            Assert.True(opened);
+            DoEvents();
+        }
+
+        Edit(FindButtons(list).Single(b => b.CommandParameter is WorkHourEntry item && item.Id == chosen.Id), chosen, true);
+        Assert.Equal(625, vm.TotalHourUnits);
+        Assert.Equal(500, vm.SelectedSummary?.TotalHourUnits);
+        Assert.True(IsVisibleText(list, "3.25 小时"));
+        Assert.Equal(today, main.Calendar.SelectedCalendarDate);
+        Assert.Equal(325, Assert.Single(main.Calendar.SelectedCalendarWorkHours).HourUnits);
+        var back = (Button)view.FindName("BackToSummaries");
+        back.Command.Execute(null);
+        DoEvents();
+        Assert.True(grid.IsVisible);
+        Edit(FindButtons(view).Single(b => b.CommandParameter is WorkHourSummaryItem { EntryCount: 1 }), single, false);
+        Assert.Equal(625, vm.TotalHourUnits);
+        Assert.Null(vm.SelectedSummary);
+    }
+
     private static void VerifyCalendarChipRefresh(MainWindowViewModel vm, CalendarView calendarView)
     {
         // 回看板视图，创建一个无日期任务并赋予今天的日期
@@ -1274,6 +1366,9 @@ public sealed class UiSmokeTests
         Assert.Same(vm.ExportCommand, export.Command);
         Assert.False(export.IsEnabled);
         Assert.True(IsVisibleText(view, "暂无图纸量记录"));
+        var emptyAction = (Button)view.FindName("DrawingEmptyAction");
+        Assert.Same(vm.NewCommand, emptyAction.Command);
+        Assert.True(emptyAction.ActualWidth >= 140);
         SavePreview(window, "Drawings-empty");
 
         var editor = new DrawingRecordEditorViewModel(null, [], []);
@@ -1286,24 +1381,79 @@ public sealed class UiSmokeTests
                 var project = (ComboBox)dialog.FindName("ProjectInput");
                 var discipline = (ComboBox)dialog.FindName("DisciplineInput");
                 var role = (ListBox)dialog.FindName("ResponsibilityInput");
+                var specs = (DrawingSpecificationEditor)dialog.FindName("Specifications");
+                var rows = (DataGrid)specs.FindName("DrawingGrid");
+                Assert.Equal("图纸名称", rows.Columns[0].Header);
+                Assert.Equal("图幅", rows.Columns[1].Header);
+                Assert.Null(dialog.FindName("DrawingNameInput"));
+                T Field<T>(int index, string name) where T : FrameworkElement =>
+                    FindVisualChildren<T>(rows).Single(c => c.Name == name && c.DataContext == editor.DrawingRows[index]);
+                var signed = Field<DatePicker>(0, "SignedDateInput");
+                var issue = Field<DatePicker>(0, "IssueDateInput");
+                Assert.Null(signed.SelectedDate);
+                Assert.Null(issue.SelectedDate);
+                ((ComboBox)dialog.FindName("YearInput")).SetCurrentValue(ComboBox.TextProperty, "2026");
                 project.SetCurrentValue(ComboBox.TextProperty, "P-2026-018");
                 discipline.SetCurrentValue(ComboBox.TextProperty, "管道");
                 Assert.Equal(4, role.Items.Count);
                 role.SetCurrentValue(Selector.SelectedItemProperty, "校核");
-                var specs = (DrawingSpecificationEditor)dialog.FindName("Specifications");
-                var rows = (DataGrid)specs.FindName("DrawingGrid");
-                var size = FindVisualChildren<ComboBox>(rows).Single(c => c.IsVisible);
-                var quantity = FindVisualChildren<TextBox>(rows).Single(c => c.IsVisible);
-                size.SetCurrentValue(Selector.SelectedItemProperty, "A1");
-                quantity.SetCurrentValue(TextBox.TextProperty, "8");
-                Assert.Equal(8, editor.TotalDrawingCount);
-                var extra = editor.AddDrawingRow();
-                extra.DrawingSize = "A3";
-                extra.DrawingCountText = "5";
+                Field<TextBox>(0, "DrawingNameInput").SetCurrentValue(TextBox.TextProperty, "泵房管道布置图");
+                signed.SetCurrentValue(DatePicker.SelectedDateProperty, new DateTime(2026, 12, 28));
+                issue.SetCurrentValue(DatePicker.SelectedDateProperty, new DateTime(2027, 1, 4));
                 DoEvents();
-                Assert.Equal(9.25m, editor.TotalFoldedA1);
-                Assert.True(dialog.ActualHeight <= 720);
+                Assert.Equal(new DateTime(2026, 12, 28), editor.DrawingRows[0].SignedDate);
+                Assert.Equal(new DateTime(2027, 1, 4), editor.DrawingRows[0].IssueDate);
+                var clear = Field<Button>(0, "ClearIssueDate");
+                Assert.True(clear.IsVisible);
+                clear.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                DoEvents();
+                Assert.Null(editor.DrawingRows[0].IssueDate);
+                Assert.False(clear.IsVisible);
+                Assert.Equal(new DateTime(2026, 12, 28), editor.DrawingRows[0].SignedDate);
+                Field<ComboBox>(0, "SizePicker").SetCurrentValue(Selector.SelectedItemProperty, "A1");
+                Field<TextBox>(0, "CountInput").SetCurrentValue(TextBox.TextProperty, "3");
+                Assert.Equal(3, editor.TotalDrawingCount);
+                var add = (Button)specs.FindName("AddRowButton");
+                add.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                DoEvents();
+                Assert.Equal(2, rows.Items.Count);
+                var name = Field<TextBox>(1, "DrawingNameInput");
+                Assert.True(name.IsKeyboardFocusWithin, "新增图纸后应定位到新行的名称输入框");
+                name.SetCurrentValue(TextBox.TextProperty, "装置区管道平面图");
+                Field<ComboBox>(1, "SizePicker").SetCurrentValue(Selector.SelectedItemProperty, "A1");
+                Field<TextBox>(1, "CountInput").SetCurrentValue(TextBox.TextProperty, "5");
+                Field<DatePicker>(1, "SignedDateInput").SetCurrentValue(DatePicker.SelectedDateProperty, new DateTime(2026, 11, 2));
+                Field<DatePicker>(1, "IssueDateInput").SetCurrentValue(DatePicker.SelectedDateProperty, new DateTime(2026, 11, 5));
+                var third = editor.AddDrawingRow();
+                third.DrawingName = "管道支架详图";
+                third.DrawingSize = "A3";
+                third.DrawingCountText = "5";
+                third.IssueDate = new DateTime(2026, 12, 12);
+                var fourth = editor.AddDrawingRow();
+                fourth.DrawingName = "厂区管廊总布置图";
+                fourth.DrawingSize = "A0";
+                fourth.DrawingCountText = "2";
+                DoEvents();
+                Assert.Equal(13.25m, editor.TotalFoldedA1);
+                Assert.True(dialog.ActualWidth <= 1100 && dialog.ActualHeight <= 720);
+                Assert.True(FindVisualChild<ScrollViewer>(rows)!.ScrollableWidth <= 1);
+                var clip = Assert.IsType<RectangleGeometry>(rows.Clip);
+                Assert.Equal(rows.RenderSize, clip.Rect.Size);
+                Assert.True(clip.RadiusX > 0 && clip.RadiusY > 0);
                 SavePreview(dialog, "Drawings-editor");
+                main.Settings.Theme.SetTheme(AppTheme.Dark, persist: false);
+                issue.SetCurrentValue(DatePicker.SelectedDateProperty, new DateTime(2027, 1, 4));
+                DoEvents();
+                SavePreview(dialog, "Drawings-editor-dark");
+                main.Settings.Theme.SetTheme(AppTheme.Light, persist: false);
+                for (var i = 0; i < 6; i++) editor.AddDrawingRow().DrawingSize = "A1";
+                add.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                DoEvents();
+                Assert.True(Field<TextBox>(10, "DrawingNameInput").IsKeyboardFocusWithin);
+                Assert.True(FindVisualChild<ScrollViewer>(rows)!.ScrollableWidth <= 1);
+                while (editor.DrawingRows.Count > 4)
+                    editor.RemoveDrawingRowCommand.Execute(editor.DrawingRows[^1]);
+                DoEvents();
                 ((Button)dialog.FindName("SaveButton")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             }
             catch (Exception ex) { failure = ex; }
@@ -1314,27 +1464,54 @@ public sealed class UiSmokeTests
         Assert.True(saved, editor.ValidationMessage);
         var first = Assert.IsType<DrawingRecord>(editor.Result);
         Assert.Equal("校核", first.Responsibility);
+        Assert.Equal(2026, first.Year);
+        Assert.Equal(4, first.DrawingSpecifications.Count);
+        Assert.Equal("泵房管道布置图", first.DrawingSpecifications[0].DrawingName);
+        Assert.Equal(new DateTime(2027, 1, 4), first.DrawingSpecifications[0].IssueDate);
+        Assert.Equal(new DateTime(2026, 11, 5), first.DrawingSpecifications[1].IssueDate);
+        Assert.Null(first.DrawingSpecifications[3].SignedDate);
+        Assert.Null(first.DrawingSpecifications[3].IssueDate);
         var repo = App.Services.GetRequiredService<DrawingRecordRepository>();
         WaitForTask(repo.SaveAsync(first));
-        WaitForTask(repo.SaveAsync(first with { Id = Guid.NewGuid(), DrawingSpecifications = [new("A0", 2)] }));
-        WaitForTask(repo.SaveAsync(first with { Id = Guid.NewGuid(), Responsibility = "设计", DrawingSpecifications = [new("A1", 12)] }));
-        WaitForTask(repo.SaveAsync(first with { Id = Guid.NewGuid(), Responsibility = "审核", Discipline = "设备", DrawingSpecifications = [new("A2", 7)] }));
-        WaitForTask(repo.SaveAsync(first with { Id = Guid.NewGuid(), Responsibility = "审定", ProjectNumber = "P-2026-022", DrawingSpecifications = [new("A1+0.25", 3)] }));
+        WaitForTask(repo.SaveAsync(first with { Id = Guid.NewGuid(), UpdatedAt = first.UpdatedAt.AddHours(-1),
+            ProjectNumber = "P-2026-015", Responsibility = "设计", DrawingSpecifications = [new("A1", 12, "公用工程管道轴测图")] }));
+        WaitForTask(repo.SaveAsync(first with { Id = Guid.NewGuid(), UpdatedAt = first.UpdatedAt.AddHours(-2),
+            ProjectNumber = "P-2026-012", Responsibility = "审核", Discipline = "设备", DrawingSpecifications = [new("A2", 7, "换热器总装图")] }));
+        WaitForTask(repo.SaveAsync(first with { Id = Guid.NewGuid(), UpdatedAt = first.UpdatedAt.AddHours(-3),
+            ProjectNumber = "P-2025-022", Responsibility = "审定", Year = 2025, DrawingSpecifications = [new("A1+0.25", 3)] }));
         WaitForTask(main.DesignConditions.ReloadAsync());
-        WaitUntil(() => grid.IsVisible && grid.Items.Count == 5 && export.IsEnabled);
+        WaitUntil(() => grid.IsVisible && grid.Items.Count == 4 && export.IsEnabled);
+        grid.SelectedIndex = 0;
         DoEvents();
+        Assert.Equal("图纸名称", grid.Columns[4].Header);
+        Assert.Equal("图幅与数量", grid.Columns[5].Header);
+        Assert.Equal(4, vm.TotalRecordCount);
         SavePreview(window, "Drawings-list");
+        var lines = Assert.Single(FindVisualChildren<DataGrid>(grid), c => c != grid && c.IsVisible);
+        Assert.Equal(4, lines.Items.Count);
+        Assert.Equal("图纸名称", lines.Columns[0].Header);
+        Assert.True(lines.Columns[0].ActualWidth > 150, $"图纸明细列宽异常 {lines.Columns[0].ActualWidth}");
+        Assert.True(IsVisibleText(lines, first.DrawingSpecifications[0].DrawingName));
+        Assert.True(IsVisibleText(lines, first.DrawingSpecifications[1].DrawingName));
+        Assert.True(IsVisibleText(lines, "2027-01-04"));
         Assert.True(IsVisibleText(grid, "编辑"));
+        var year = (ComboBox)view.FindName("DrawingYear");
+        year.SetCurrentValue(Selector.SelectedItemProperty, "2025");
+        DoEvents();
+        Assert.Equal(3, vm.TotalDrawingCount);
+        Assert.Single(vm.Entries);
+        year.SetCurrentValue(Selector.SelectedItemProperty, "");
         var filter = (ComboBox)view.FindName("DrawingRole");
         Assert.True(IsVisibleText(filter, "全部"));
         filter.SetCurrentValue(Selector.SelectedItemProperty, "校核");
         DoEvents();
-        Assert.Equal(2, grid.Items.Count);
+        Assert.Single(vm.Entries);
         Assert.Equal(13.25m, vm.TotalFoldedA1);
         var summary = (RadioButton)view.FindName("ShowTotals");
         summary.Command.Execute(summary.CommandParameter);
         WaitUntil(() => grid.Items.Count == 1);
-        Assert.Equal(2, Assert.IsType<DrawingRecordSummary>(grid.Items[0]).RecordCount);
+        Assert.Equal(1, Assert.IsType<DrawingRecordSummary>(grid.Items[0]).RecordCount);
+        Assert.Equal(Visibility.Collapsed, grid.Columns[4].Visibility);
         tabs.SelectedIndex = 2;
         DoEvents();
         Assert.NotSame(vm.ExportCommand, export.Command);
@@ -1355,13 +1532,22 @@ public sealed class UiSmokeTests
         window.Width = 1100;
         window.Height = 720;
         DoEvents();
-        Assert.True(grid.Columns.Sum(column => column.ActualWidth) <= grid.ActualWidth + 1);
+        Assert.True(grid.Columns.Where(column => column.Visibility == Visibility.Visible).Sum(column => column.ActualWidth) <= grid.ActualWidth + 1);
         Assert.NotNull(grid.ItemContainerGenerator.ContainerFromIndex(3));
         SavePreview(window, "Drawings-summary-dark");
+        vm.SetViewCommand.Execute("List");
+        DoEvents();
+        Assert.Equal(Visibility.Visible, grid.Columns[4].Visibility);
+        grid.SelectedIndex = 0;
+        DoEvents();
+        Assert.True(grid.Columns.Sum(column => column.ActualWidth) <= grid.ActualWidth + 1);
+        SavePreview(window, "Drawings-list-dark");
+        var scrolling = FindVisualChild<ScrollViewer>(grid)!;
+        Assert.True(scrolling.ScrollableWidth <= 1,
+            $"图纸量列表出现横向滚动，列宽总计 {grid.Columns.Sum(c => c.ActualWidth)}，可用宽度 {scrolling.ViewportWidth}，溢出 {scrolling.ScrollableWidth}。");
         main.Settings.Theme.SetTheme(AppTheme.Light, persist: false);
         window.Width = 1512;
         window.Height = 900;
-        vm.SetViewCommand.Execute("List");
         DoEvents();
     }
 
@@ -1379,8 +1565,10 @@ public sealed class UiSmokeTests
         var discipline = (ComboBox)view.FindName("DisciplineInput");
         var role = (ComboBox)view.FindName("RoleInput");
         var designFile = (TextBox)view.FindName("DesignFileNameInput");
+        var reviewDate = (DatePicker)view.FindName("ReviewDateInput");
         var content = (TextBox)view.FindName("ContentInput");
         var save = (Button)view.FindName("SaveButton");
+        Assert.Equal(DateTime.Today, reviewDate.SelectedDate);
         Assert.False(save.IsEnabled);
         Assert.True(IsVisibleText(view, vm.SaveHint));
         Assert.False(designFile.AcceptsReturn);
@@ -1418,7 +1606,11 @@ public sealed class UiSmokeTests
         const string originalFile = "U100-PL-028 A区管道布置图.dwg";
         const string revisedFile = "U100-PL-028 A区管道布置图 B版.dwg";
         Add("P-2026-012", "工艺", "校核", "请核对流程图与设备表中的泵位号。");
+        var reviewDay = DateTime.Today.AddDays(-3);
+        reviewDate.SetCurrentValue(DatePicker.SelectedDateProperty, reviewDay);
         Add("P-2026-018", "管道", "审核", "1. 补充管架处的管底标高。\r\n2. 核对 A 区管线与设备检修通道的净距。", originalFile);
+        Assert.Equal(DateTime.Today, reviewDate.SelectedDate);
+        Assert.True(IsVisibleText(view, $"校审日期 {reviewDay:yyyy-MM-dd}"));
         var search = (SearchBoxControl)view.FindName("OpinionSearch");
         var searchText = FindVisualChild<TextBox>(search)!;
         searchText.SetCurrentValue(TextBox.TextProperty, "pl-028");
@@ -1436,7 +1628,15 @@ public sealed class UiSmokeTests
         Assert.Equal(item.Discipline, discipline.Text);
         Assert.Equal(item.Role, role.SelectedItem);
         Assert.Equal(originalFile, designFile.Text);
+        Assert.Equal(reviewDay, reviewDate.SelectedDate);
         Assert.False(save.IsEnabled);
+        var dateText = (DatePickerTextBox)reviewDate.Template.FindName("PART_TextBox", reviewDate);
+        dateText.Text = "2026-02-30";
+        dateText.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent));
+        Assert.Null(vm.ReviewDate);
+        Assert.False(save.IsEnabled);
+        reviewDate.SetCurrentValue(DatePicker.SelectedDateProperty, reviewDay);
+        Assert.False(vm.HasChanges);
         designFile.SetCurrentValue(TextBox.TextProperty, revisedFile);
         DoEvents();
         Assert.True(save.IsEnabled);
@@ -1453,6 +1653,7 @@ public sealed class UiSmokeTests
         WaitForTask(vm.EnsureLoadedAsync());
         var updated = Assert.Single(vm.Opinions, opinion => opinion.Id == item.Id);
         Assert.Equal(revisedFile, updated.DesignFileName);
+        Assert.Equal(reviewDay, updated.ReviewDate);
         Assert.EndsWith("补充支架编号。", updated.Content);
         vm.OpenCommand.Execute(updated);
         DoEvents();
@@ -1810,7 +2011,7 @@ public sealed class UiSmokeTests
         public bool Confirm(string title, string message, string confirmText) => throw new NotSupportedException();
         public ArchiveSectionDialogResult? PickArchiveSection(IEnumerable<ArchiveSection> sections, ArchiveSection defaultSection) => throw new NotSupportedException();
         public ArchiveSectionDialogResult? PickExistingArchiveSection(IEnumerable<ArchiveSection> sections, ArchiveSection? selectedSection) => throw new NotSupportedException();
-        public WorkHourEntryDialogResult? EditWorkHourEntry(WorkHourEntry? entry, DateTime defaultDate, IReadOnlyList<string> disciplines, IReadOnlyList<string> workActivities) => throw new NotSupportedException();
+        public WorkHourEntryDialogResult? EditWorkHourEntry(WorkHourEntry? entry, DateTime defaultDate, IReadOnlyList<string> disciplines, IReadOnlyList<string> workActivities, bool startInEditMode = false) => throw new NotSupportedException();
     }
 
     private static IEnumerable<T> FindVisualChildren<T>(DependencyObject root) where T : DependencyObject
