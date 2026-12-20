@@ -266,6 +266,37 @@
            TargetType="{x:Type Border}"
            BasedOn="{StaticResource BorderlessDateCardStyle}" />
 
+    <!-- The native template draws white inner borders even on a transparent date field.
+         Keep its localized watermark and text host, with the outer field supplying the frame. -->
+    <ControlTemplate x:Key="DrawerDateTextTemplate" TargetType="{x:Type primitives:DatePickerTextBox}">
+        <Grid Background="{TemplateBinding Background}">
+            <VisualStateManager.VisualStateGroups>
+                <VisualStateGroup x:Name="WatermarkStates">
+                    <VisualState x:Name="Unwatermarked" />
+                    <VisualState x:Name="Watermarked">
+                        <Storyboard>
+                            <DoubleAnimation Storyboard.TargetName="PART_Watermark" Storyboard.TargetProperty="Opacity"
+                                             To="1" Duration="0" />
+                        </Storyboard>
+                    </VisualState>
+                </VisualStateGroup>
+            </VisualStateManager.VisualStateGroups>
+            <ContentControl x:Name="PART_Watermark" Opacity="0" IsHitTestVisible="False" Focusable="False"
+                            Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+            <ScrollViewer x:Name="PART_ContentHost" VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" />
+            <Border x:Name="Underline" VerticalAlignment="Bottom" Height="1" IsHitTestVisible="False" />
+        </Grid>
+        <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Underline" Property="Background" Value="{DynamicResource ControlBorderBrush}" />
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Underline" Property="Background" Value="{DynamicResource BrandTealBrush}" />
+            </Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
+
     <Style x:Key="DrawerDatePickerStyle" TargetType="{x:Type DatePicker}">
         <Setter Property="CalendarStyle" Value="{DynamicResource {x:Type Calendar}}" />
         <Setter Property="Background" Value="Transparent" />
@@ -282,6 +313,7 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <primitives:DatePickerTextBox x:Name="PART_TextBox"
+                                                       Template="{StaticResource DrawerDateTextTemplate}"
                                                        Background="Transparent"
                                                        BorderThickness="0"
                                                        FocusVisualStyle="{x:Null}"

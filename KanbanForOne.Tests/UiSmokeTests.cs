@@ -154,18 +154,23 @@ public sealed class UiSmokeTests
     private static void VerifyWorkspaceLayout(MainWindow window, MainWindowViewModel vm, NotificationService notifications)
     {
         Assert.Equal(WindowStyle.None, window.WindowStyle);
+        var nav = FindVisualChild<TopNavControl>(window)!;
+        const string message = "界面验证通知";
         foreach (var width in new[] { 1100d, 1512d, 1920d })
         {
             window.Width = width;
             window.Height = width == 1100 ? 720 : 900;
+            Point[]? labelPositions = null;
             foreach (var page in new[] { "Board", "Notes", "Calendar", "WorkHourSummary", "DesignConditions", "ReviewOpinions", "Archived", "Backup", "Settings", "About" })
             {
                 vm.ChangeFilterCommand.Execute(page);
-                notifications.Notify("界面验证通知");
+                notifications.Notify(message);
                 DoEvents();
                 window.UpdateLayout();
-                Assert.True(IsVisibleText(window, "界面验证通知"),
-                    $"{page}: global notifications must remain visible; current={vm.NotificationText}; matches={FindElementsByText(window, "界面验证通知").Count}");
+                Assert.Equal(page == "Archived" ? "Board" : page, vm.ActivePage);
+                var positions = VerifyTopNavigation(nav, vm.ActivePage, message);
+                labelPositions ??= positions;
+                Assert.Equal(labelPositions, positions);
                 var close = FindButtons(window).Single(button =>
                     System.Windows.Automation.AutomationProperties.GetName(button) == "关闭");
                 var bounds = close.TransformToAncestor(window).TransformBounds(new Rect(close.RenderSize));
@@ -229,6 +234,52 @@ public sealed class UiSmokeTests
                 SavePreview(window, $"{page}-{width:0}");
             }
         }
+    }
+
+    private static Point[] VerifyTopNavigation(TopNavControl nav, string activePage, string message)
+    {
+        Rect Bounds(FrameworkElement element) =>
+            element.TransformToAncestor(nav).TransformBounds(new Rect(element.RenderSize));
+
+        var tabs = ((StackPanel)nav.FindName("PageTabs")).Children.Cast<Button>().ToArray();
+        var notice = (Border)nav.FindName("Notice");
+        var tools = (StackPanel)nav.FindName("TitleTools");
+        Assert.Equal(new[] { "Board", "Notes", "Calendar", "WorkHourSummary", "DesignConditions", "ReviewOpinions" },
+            tabs.Select(tab => tab.CommandParameter as string));
+        var selected = nav.FindResource("TopNavSelectedBrush");
+        var current = Assert.Single(tabs.Concat(FindButtons(tools)), button => ReferenceEquals(button.Background, selected));
+        if (activePage is "Backup" or "About")
+            Assert.Same(nav.FindName("MoreTools"), current);
+        else
+            Assert.Equal(activePage, current.CommandParameter);
+
+        var right = 0d;
+        foreach (var item in tabs.Cast<FrameworkElement>().Append(notice).Append(tools))
+        {
+            var rect = Bounds(item);
+            Assert.True(item.IsVisible && rect.Width > 0 && rect.Left >= right - 0.01 && rect.Right <= nav.ActualWidth + 0.01,
+                $"{activePage} at {nav.ActualWidth} DIP: {item} bounds {rect}, previous right edge {right}");
+            right = rect.Right;
+        }
+
+        // A trimmed TextBlock still reports its full Text and IsVisible. Measure the untrimmed run at the current DPI.
+        var text = Assert.Single(FindVisualChildren<TextBlock>(notice), t => t.IsVisible && t.Text == message);
+        var dpi = VisualTreeHelper.GetDpi(nav);
+        var typeface = new Typeface(text.FontFamily, text.FontStyle, text.FontWeight, text.FontStretch);
+        var required = new FormattedText(message, text.Language.GetEquivalentCulture(), text.FlowDirection,
+            typeface, text.FontSize, text.Foreground, null, TextOptions.GetTextFormattingMode(text), dpi.PixelsPerDip)
+            .WidthIncludingTrailingWhitespace;
+        var available = Rect.Intersect(Bounds(text), Bounds(notice)).Width - text.Padding.Left - text.Padding.Right;
+        Assert.True(available + 1 / dpi.DpiScaleX >= required,
+            $"{activePage} at {nav.ActualWidth} DIP: notification needs {required:0.##} DIP, has {available:0.##}");
+
+        // Compare the rendered labels rather than the button slots to catch selection-dependent padding changes.
+        return tabs.Select(tab =>
+        {
+            var label = Assert.Single(FindVisualChildren<TextBlock>(tab), t => t.IsVisible && Equals(t.Text, tab.Content));
+            var rect = Bounds(label);
+            return new Point(Math.Round(rect.Left * dpi.DpiScaleX), Math.Round(rect.Top * dpi.DpiScaleY));
+        }).ToArray();
     }
 
     private static void SavePreview(FrameworkElement element, string name)
@@ -298,7 +349,11 @@ public sealed class UiSmokeTests
                 Assert.Same(card, window.FindResource("TaskDoingBackgroundBrush"));
                 Assert.Equal(workflow, CardColors());
                 Assert.True(variants.Add((((SolidColorBrush)titleBar.Background).Color, action.Color)));
-                Assert.True(((ListBoxItem)picker.ItemContainerGenerator.ContainerFromItem(scheme)).IsSelected);
+                var item = (ListBoxItem)picker.ItemContainerGenerator.ContainerFromItem(scheme);
+                Assert.True(item.IsSelected);
+                var sample = Assert.IsType<Border>(item.Template.FindName("SampleWindow", item));
+                Assert.Same(theme == AppTheme.Dark ? scheme.Dark : scheme.Light, sample.DataContext);
+                Assert.Equal(((SolidColorBrush)frame.Background).Color, ((SolidColorBrush)sample.Background).Color);
             }
         }
         service.SetTheme(AppTheme.Light);

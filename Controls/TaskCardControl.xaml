@@ -19,7 +19,8 @@
     <UserControl.Resources>
         <controls:CardDateLabelConverter x:Key="CardDateLabel" />
         <controls:CardTagPreviewConverter x:Key="CardTagPreview" />
-        <Geometry x:Key="TaskTabShape">M0,0 H63 A13,13 0 0 1 76,13 V33 H40 C16,33 21,0 0,0 Z</Geometry>
+        <RectangleGeometry x:Key="TaskTabShape" Rect="0,0,46,24" RadiusX="12" RadiusY="12" />
+        <Geometry x:Key="PriorityBars">M2,12 V10 M7,12 V7 M12,12 V3</Geometry>
     </UserControl.Resources>
     <Grid x:Name="CardSlot" Background="Transparent">
         <Grid.Style>
@@ -66,7 +67,7 @@
         <Border x:Name="PaperEdge" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5"
                 RenderTransform="{Binding RenderTransform, ElementName=CardBorder}"
                 Opacity="{Binding Opacity, ElementName=CardBorder}">
-            <Border x:Name="PaperSide" CornerRadius="14" Opacity="0.8"
+            <Border x:Name="PaperSide" CornerRadius="14" Opacity="0.27"
                     Background="{Binding Status, Converter={StaticResource TaskStatusBrushConverter}, ConverterParameter=Border}">
                 <Border.RenderTransform>
                     <TranslateTransform x:Name="PaperDepth" X="1" Y="2" />
@@ -98,9 +99,23 @@
             </Border.RenderTransform>
 
             <Grid>
+                <!-- Soften the status color only on the board, preserving the shared phase brushes. -->
+                <Border Margin="-1" CornerRadius="14" IsHitTestVisible="False"
+                        BorderThickness="1" BorderBrush="{DynamicResource TaskCardEdgeTintBrush}">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Background" Value="{DynamicResource TaskCardTintBrush}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Status}" Value="Todo">
+                                    <Setter Property="Background" Value="{DynamicResource TaskTodoTintBrush}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                </Border>
                 <Border x:Name="CardOutline" CornerRadius="14" Margin="-1" BorderThickness="1" Opacity="0" IsHitTestVisible="False"
                         BorderBrush="{Binding Status, Converter={StaticResource TaskStatusBrushConverter}, ConverterParameter=Accent}">
-                    <Path HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,5,0,0"
+                    <Path HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,4,0,0"
                           Visibility="{Binding IsCompact, ElementName=Root, Converter={StaticResource BooleanToVisibilityConverterEx}, ConverterParameter=Invert}"
                           Opacity="0.7" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                           Stroke="{Binding Status, Converter={StaticResource TaskStatusBrushConverter}, ConverterParameter=Accent}"
@@ -109,26 +124,30 @@
                 <Grid x:Name="CardContent">
                     <Grid.Style>
                         <Style TargetType="Grid">
-                            <Setter Property="Margin" Value="16,15,16,14" />
+                            <Setter Property="Margin" Value="15,14" />
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding Status}" Value="Done">
-                                    <Setter Property="Margin" Value="14,14" />
+                                    <Setter Property="Margin" Value="15,13" />
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding IsCompact, ElementName=Root}" Value="True">
-                                    <Setter Property="Margin" Value="12,10,12,8" />
+                                    <Setter Property="Margin" Value="10,9" />
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
                     </Grid.Style>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
-                    <Border x:Name="DoneSeal" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,1,0,0"
-                            Width="22" Height="22" CornerRadius="11" IsHitTestVisible="False"
+                    <Border x:Name="DoneSeal" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,2,0,0"
+                            Width="20" Height="20" CornerRadius="10" IsHitTestVisible="False"
                             Background="{Binding Status, Converter={StaticResource TaskStatusBrushConverter}, ConverterParameter=Accent}"
                             RenderTransformOrigin="0.5,0.5">
                         <Border.Style>
@@ -156,37 +175,29 @@
                                TextDecorations="{Binding Status, Converter={StaticResource DoneTextDecorationConverter}}">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
-                                <Setter Property="Margin" Value="0,0,52,0" />
                                 <Setter Property="FontSize" Value="16" />
                                 <Setter Property="FontWeight" Value="SemiBold" />
                                 <Setter Property="Foreground" Value="{Binding Status, Converter={StaticResource TaskStatusBrushConverter}, ConverterParameter=Title}" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding Status}" Value="Done">
-                                        <Setter Property="Margin" Value="32,0,0,0" />
+                                        <Setter Property="Margin" Value="28,0,0,0" />
                                         <Setter Property="FontSize" Value="15" />
                                         <Setter Property="FontWeight" Value="Medium" />
                                         <Setter Property="Foreground" Value="{Binding Status, Converter={StaticResource TaskStatusBrushConverter}, ConverterParameter=Foreground}" />
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding IsCompact, ElementName=Root}" Value="True">
-                                        <Setter Property="Margin" Value="0,0,28,0" />
                                         <Setter Property="FontSize" Value="14" />
                                         <Setter Property="MaxHeight" Value="48" />
                                         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                                        <Setter Property="ToolTip" Value="{Binding Title}" />
                                     </DataTrigger>
-                                    <MultiDataTrigger>
-                                        <MultiDataTrigger.Conditions>
-                                            <Condition Binding="{Binding Status}" Value="Done" />
-                                            <Condition Binding="{Binding IsCompact, ElementName=Root}" Value="True" />
-                                        </MultiDataTrigger.Conditions>
-                                        <Setter Property="Margin" Value="32,0,28,0" />
-                                    </MultiDataTrigger>
                                 </Style.Triggers>
                             </Style>
                         </TextBlock.Style>
                     </TextBlock>
 
                     <controls:MarkdownPreviewControl x:Name="HoverPreview"
-                                                     Grid.Row="1"
+                                                     Grid.Row="1" Grid.ColumnSpan="3"
                                                      Markdown="{Binding Description}"
                                                      PreviewFontSize="13"
                                                      PreviewForeground="{Binding Status, Converter={StaticResource TaskStatusBrushConverter}, ConverterParameter=Secondary}"
@@ -201,7 +212,7 @@
                                         <Setter Property="IsPreviewExpanded" Value="False" />
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding Status}" Value="Done">
-                                        <Setter Property="Margin" Value="32,6,0,0" />
+                                        <Setter Property="Margin" Value="28,6,0,0" />
                                         <Setter Property="PreviewMaxHeight" Value="72" />
                                         <Setter Property="IsPreviewExpanded" Value="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=controls:TaskCardControl}}" />
                                     </DataTrigger>
@@ -223,63 +234,60 @@
                         </controls:MarkdownPreviewControl.Style>
                     </controls:MarkdownPreviewControl>
 
-                    <ItemsControl x:Name="TagMetadata" Grid.Row="2" Margin="0,6,0,0"
-                                  ItemsSource="{Binding TagsDisplay, Converter={StaticResource CardTagPreview}}"
-                                  AutomationProperties.Name="{Binding TagsDisplay}"
-                                  ToolTip="{Binding TagsDisplay}">
-                        <ItemsControl.Style>
-                            <Style TargetType="ItemsControl">
+                    <!-- A completed task only expands when there is a description to read. -->
+                    <Path x:Name="PreviewChevron" Grid.Column="2" Width="14" Height="14" Margin="10,5,0,0"
+                          HorizontalAlignment="Right" VerticalAlignment="Top" IsHitTestVisible="False"
+                          Stroke="{DynamicResource TaskDoneAccentBrush}" StrokeThickness="1.5" Opacity=".76"
+                          StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round">
+                        <Path.Style>
+                            <Style TargetType="Path">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Setter Property="Data" Value="M2,5 L7,10 L12,5" />
                                 <Style.Triggers>
-                                    <Trigger Property="HasItems" Value="False">
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                    </Trigger>
-                                    <DataTrigger Binding="{Binding IsCompact, ElementName=Root}" Value="True">
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding Status}" Value="Done">
-                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding Status}" Value="Done" />
+                                            <Condition Binding="{Binding IsCompact, ElementName=Root}" Value="False" />
+                                            <Condition Binding="{Binding HasPreviewContent, ElementName=HoverPreview}" Value="True" />
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </MultiDataTrigger>
+                                    <DataTrigger Binding="{Binding IsPreviewExpanded, ElementName=HoverPreview}" Value="True">
+                                        <Setter Property="Data" Value="M2,9 L7,4 L12,9" />
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
-                        </ItemsControl.Style>
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Border Padding="8,3" Margin="0,5,6,0" CornerRadius="6"
-                                        BorderThickness="1"
-                                        BorderBrush="{Binding DataContext.Status, RelativeSource={RelativeSource AncestorType=controls:TaskCardControl}, Converter={StaticResource TaskStatusBrushConverter}, ConverterParameter=Border}"
-                                        Background="{Binding DataContext.Status, RelativeSource={RelativeSource AncestorType=controls:TaskCardControl}, Converter={StaticResource TaskStatusBrushConverter}, ConverterParameter=TagBackground}">
-                                    <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" FontSize="12" FontWeight="Medium"
-                                               Foreground="{Binding DataContext.Status, RelativeSource={RelativeSource AncestorType=controls:TaskCardControl}, Converter={StaticResource TaskStatusBrushConverter}, ConverterParameter=Foreground}" />
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                        </Path.Style>
+                    </Path>
 
-                    <Border x:Name="CardFoot" Grid.Row="3">
-                        <Border.Style>
-                            <Style TargetType="Border">
-                                <Setter Property="Margin" Value="-16,13,-16,-14" />
-                                <Setter Property="Padding" Value="16,7" />
-                                <Setter Property="MinHeight" Value="36" />
-                                <Setter Property="CornerRadius" Value="0,0,13,13" />
-                                <Setter Property="Background" Value="{DynamicResource TaskPaperFoot}" />
-                                <Setter Property="BorderThickness" Value="0,1,0,0" />
-                                <Setter Property="BorderBrush" Value="{Binding Background, ElementName=PaperSide}" />
+                    <!-- Only an attachment? Keep it beside the priority instead of opening another row. -->
+                    <controls:TaskMetadataPanel x:Name="Metadata" VerticalAlignment="Top">
+                        <controls:TaskMetadataPanel.Style>
+                            <Style TargetType="controls:TaskMetadataPanel">
+                                <Setter Property="Grid.Row" Value="2" />
+                                <Setter Property="Grid.ColumnSpan" Value="3" />
+                                <Setter Property="Margin" Value="0,12,0,0" />
+                                <Setter Property="MinHeight" Value="22" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsCompact, ElementName=Root}" Value="True">
-                                        <Setter Property="MinHeight" Value="28" />
-                                        <Setter Property="Margin" Value="0,3,0,0" />
-                                        <Setter Property="Padding" Value="0,0,48,0" />
-                                        <Setter Property="Background" Value="Transparent" />
-                                        <Setter Property="BorderThickness" Value="0" />
+                                        <Setter Property="HorizontalAlignment" Value="Left" />
+                                        <Setter Property="Margin" Value="0,4,56,0" />
                                     </DataTrigger>
                                     <MultiDataTrigger>
                                         <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding IsCompact, ElementName=Root}" Value="False" />
+                                            <Condition Binding="{Binding HasItems, ElementName=TagMetadata}" Value="False" />
                                             <Condition Binding="{Binding Text, ElementName=DateLabel}" Value="" />
-                                            <Condition Binding="{Binding AttachmentCount}" Value="0" />
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Grid.Row" Value="0" />
+                                        <Setter Property="Grid.Column" Value="1" />
+                                        <Setter Property="Grid.ColumnSpan" Value="1" />
+                                        <Setter Property="Margin" Value="10,1,0,0" />
+                                    </MultiDataTrigger>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding Visibility, ElementName=TagMetadata}" Value="Collapsed" />
+                                            <Condition Binding="{Binding Visibility, ElementName=CardFoot}" Value="Collapsed" />
                                         </MultiDataTrigger.Conditions>
                                         <Setter Property="Visibility" Value="Collapsed" />
                                     </MultiDataTrigger>
@@ -288,103 +296,159 @@
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
-                        </Border.Style>
-                        <Grid TextElement.FontSize="13" VerticalAlignment="Center"
-                              TextElement.Foreground="{Binding Status, Converter={StaticResource TaskStatusBrushConverter}, ConverterParameter=Secondary}">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <Border HorizontalAlignment="Left" VerticalAlignment="Center" CornerRadius="6">
-                                <Border.Style>
-                                    <Style TargetType="Border">
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsOverdue}" Value="True">
-                                                <Setter Property="Background" Value="{DynamicResource TaskLateWash}" />
-                                                <Setter Property="Padding" Value="7,3" />
-                                                <Setter Property="Margin" Value="-7,-3,0,-3" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Border.Style>
-                                <DockPanel x:Name="DateMetadata" VerticalAlignment="Center" ToolTip="{Binding DateRangeDisplay}">
-                                    <DockPanel.Style>
-                                        <Style TargetType="DockPanel">
+                        </controls:TaskMetadataPanel.Style>
+                        <ItemsControl x:Name="TagMetadata" VerticalAlignment="Center" Margin="0,-5,-5,0"
+                                      ItemsSource="{Binding TagsDisplay, Converter={StaticResource CardTagPreview}}"
+                                      AutomationProperties.Name="{Binding TagsDisplay}"
+                                      ToolTip="{Binding TagsDisplay}">
+                            <ItemsControl.Style>
+                                <Style TargetType="ItemsControl">
+                                    <Style.Triggers>
+                                        <Trigger Property="HasItems" Value="False">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </Trigger>
+                                        <DataTrigger Binding="{Binding IsCompact, ElementName=Root}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ItemsControl.Style>
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Padding="8,3" Margin="0,5,5,0" CornerRadius="6" MaxWidth="132"
+                                            Background="{Binding DataContext.Status, RelativeSource={RelativeSource AncestorType=controls:TaskCardControl}, Converter={StaticResource TaskStatusBrushConverter}, ConverterParameter=TagBackground}">
+                                        <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" FontSize="12" FontWeight="Medium"
+                                                   Foreground="{Binding DataContext.Status, RelativeSource={RelativeSource AncestorType=controls:TaskCardControl}, Converter={StaticResource TaskStatusBrushConverter}, ConverterParameter=Foreground}" />
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <Border x:Name="CardFoot" BorderBrush="{Binding Background, ElementName=PaperSide}">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Style.Triggers>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding Visibility, ElementName=DateMetadata}" Value="Collapsed" />
+                                                <Condition Binding="{Binding AttachmentCount}" Value="0" />
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </MultiDataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <Grid TextElement.FontSize="12.5" VerticalAlignment="Center"
+                                  TextElement.Foreground="{Binding Status, Converter={StaticResource TaskStatusBrushConverter}, ConverterParameter=Secondary}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Border HorizontalAlignment="Left" VerticalAlignment="Center" CornerRadius="6">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
                                             <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsCompact, ElementName=Root}" Value="True">
-                                                    <Setter Property="Visibility" Value="Collapsed" />
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding Text, ElementName=DateLabel}" Value="">
-                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                <DataTrigger Binding="{Binding Text, ElementName=DateLabel}" Value="今天截止">
+                                                    <Setter Property="TextElement.FontWeight" Value="SemiBold" />
                                                 </DataTrigger>
                                                 <DataTrigger Binding="{Binding IsOverdue}" Value="True">
-                                                    <Setter Property="TextElement.Foreground" Value="{DynamicResource DangerBrush}" />
-                                                    <Setter Property="TextElement.FontWeight" Value="Medium" />
-                                                    <Setter Property="AutomationProperties.HelpText" Value="超期" />
+                                                    <Setter Property="Background" Value="{DynamicResource TaskLateWash}" />
+                                                    <Setter Property="Padding" Value="7,3" />
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
-                                    </DockPanel.Style>
-                                    <Path Width="14" Height="14" Stretch="Uniform" Margin="0,0,6,0"
-                                          Stroke="{Binding Foreground, ElementName=DateLabel}" StrokeThickness="1.35"
-                                          StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round">
-                                        <Path.Style>
-                                            <Style TargetType="Path">
-                                                <Setter Property="Data" Value="M7,5 H17 Q20,5 20,8 V18 Q20,21 17,21 H7 Q4,21 4,18 V8 Q4,5 7,5 Z M8,3 V7 M16,3 V7 M4,10 H20 M8,14 H9 M12,14 H13 M8,17 H9" />
+                                    </Border.Style>
+                                    <DockPanel x:Name="DateMetadata" VerticalAlignment="Center" ToolTip="{Binding DateRangeDisplay}">
+                                        <DockPanel.Style>
+                                            <Style TargetType="DockPanel">
                                                 <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsCompact, ElementName=Root}" Value="True">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Text, ElementName=DateLabel}" Value="">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                    </DataTrigger>
                                                     <DataTrigger Binding="{Binding IsOverdue}" Value="True">
-                                                        <Setter Property="Data" Value="M12,3 A9,9 0 1 0 12.01,3 Z M12,7 V12 L15.5,14" />
+                                                        <Setter Property="TextElement.Foreground" Value="{DynamicResource DangerBrush}" />
+                                                        <Setter Property="TextElement.FontWeight" Value="Medium" />
+                                                        <Setter Property="AutomationProperties.HelpText" Value="超期" />
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
-                                        </Path.Style>
-                                    </Path>
-                                    <TextBlock x:Name="DateLabel" TextWrapping="Wrap"
-                                               AutomationProperties.Name="{Binding DateRangeDisplay}">
-                                        <TextBlock.Text>
-                                            <MultiBinding Converter="{StaticResource CardDateLabel}" Mode="OneWay">
-                                                <Binding Path="StartDate" />
-                                                <Binding Path="EndDate" />
-                                                <Binding Path="IsOverdue" />
-                                            </MultiBinding>
-                                        </TextBlock.Text>
-                                    </TextBlock>
-                                </DockPanel>
-                            </Border>
+                                        </DockPanel.Style>
+                                        <Path Width="14" Height="14" Stretch="Uniform" Margin="0,0,6,0"
+                                              Stroke="{Binding Foreground, ElementName=DateLabel}" StrokeThickness="1.35"
+                                              StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round">
+                                            <Path.Style>
+                                                <Style TargetType="Path">
+                                                    <Setter Property="Data" Value="M6,5 H18 Q21,5 21,8 V18 Q21,21 18,21 H6 Q3,21 3,18 V8 Q3,5 6,5 Z M8,3 V7 M16,3 V7 M3,10 H21 M8,15 H10" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsOverdue}" Value="True">
+                                                            <Setter Property="Data" Value="M12,3 A9,9 0 1 0 12.01,3 Z M12,7 V12 L15.5,14" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Path.Style>
+                                        </Path>
+                                        <TextBlock x:Name="DateLabel" TextWrapping="Wrap"
+                                                   AutomationProperties.Name="{Binding DateRangeDisplay}">
+                                            <TextBlock.Text>
+                                                <MultiBinding Converter="{StaticResource CardDateLabel}" Mode="OneWay">
+                                                    <Binding Path="StartDate" />
+                                                    <Binding Path="EndDate" />
+                                                    <Binding Path="IsOverdue" />
+                                                </MultiBinding>
+                                            </TextBlock.Text>
+                                        </TextBlock>
+                                    </DockPanel>
+                                </Border>
 
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="6,0,0,0" VerticalAlignment="Center"
-                                        ToolTip="{Binding ElementName=AttachmentLabel, Path=(AutomationProperties.Name)}">
-                                <StackPanel.Style>
-                                    <Style TargetType="StackPanel">
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding AttachmentCount}" Value="0">
-                                                <Setter Property="Visibility" Value="Collapsed" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </StackPanel.Style>
-                                <Path Width="14" Height="14" Margin="0,0,5,0" Stretch="Uniform"
-                                      Stroke="{Binding Foreground, ElementName=AttachmentLabel}" StrokeThickness="1.4"
-                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                      Data="M9,12.5 L14.9,6.5 A2.6,2.6 0 0 1 18.6,10.2 L9.7,19 A4.3,4.3 0 0 1 3.6,13 L13,3.6 A5.9,5.9 0 0 1 21.35,11.95 L12,21" />
-                                <TextBlock x:Name="AttachmentLabel" Text="{Binding AttachmentCount}"
-                                           AutomationProperties.Name="{Binding AttachmentCount, StringFormat=附件 {0}}" />
-                            </StackPanel>
-                        </Grid>
-                    </Border>
+                                <Border Grid.Column="1" BorderBrush="{Binding BorderBrush, ElementName=CardFoot}" VerticalAlignment="Center">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Margin" Value="10,0,0,0" />
+                                            <Setter Property="Padding" Value="10,0,0,0" />
+                                            <Setter Property="BorderThickness" Value="1,0,0,0" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Visibility, ElementName=DateMetadata}" Value="Collapsed">
+                                                    <Setter Property="Margin" Value="0" />
+                                                    <Setter Property="Padding" Value="0" />
+                                                    <Setter Property="BorderThickness" Value="0" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding AttachmentCount}" Value="0">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <StackPanel Orientation="Horizontal"
+                                                ToolTip="{Binding ElementName=AttachmentLabel, Path=(AutomationProperties.Name)}">
+                                        <Path Width="14" Height="14" Margin="0,0,5,0" Stretch="Uniform"
+                                              Stroke="{Binding Foreground, ElementName=AttachmentLabel}" StrokeThickness="1.4"
+                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                              Data="M9,12.5 L14.9,6.5 A2.6,2.6 0 0 1 18.6,10.2 L9.7,19 A4.3,4.3 0 0 1 3.6,13 L13,3.6 A5.9,5.9 0 0 1 21.35,11.95 L12,21" />
+                                        <TextBlock x:Name="AttachmentLabel" Text="{Binding AttachmentCount}"
+                                                   AutomationProperties.Name="{Binding AttachmentCount, StringFormat=附件 {0}}" />
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                        </Border>
+                    </controls:TaskMetadataPanel>
 
-                    <!-- The inset tab shares its top and right edges with the card. -->
-                    <Grid x:Name="PriorityTab" HorizontalAlignment="Right" VerticalAlignment="Top">
+                    <Grid x:Name="PriorityTab" HorizontalAlignment="Right" VerticalAlignment="Top"
+                          Width="46" Height="24" ToolTip="{Binding ElementName=PriorityLabel, Path=(AutomationProperties.Name)}">
                         <Grid.Style>
                             <Style TargetType="Grid">
-                                <Setter Property="Margin" Value="0,-15,-16,0" />
-                                <Setter Property="Width" Value="76" />
-                                <Setter Property="Height" Value="34" />
+                                <Setter Property="Grid.Column" Value="2" />
+                                <Setter Property="Margin" Value="8,0,0,0" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsCompact, ElementName=Root}" Value="True">
-                                        <Setter Property="Grid.Row" Value="3" />
-                                        <Setter Property="Width" Value="42" />
-                                        <Setter Property="Height" Value="28" />
+                                        <Setter Property="Grid.Row" Value="2" />
+                                        <Setter Property="Grid.Column" Value="0" />
+                                        <Setter Property="Grid.ColumnSpan" Value="3" />
                                         <Setter Property="Margin" Value="0,3,0,0" />
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding Status}" Value="Done">
@@ -393,56 +457,44 @@
                                 </Style.Triggers>
                             </Style>
                         </Grid.Style>
-                        <Grid IsHitTestVisible="False" RenderTransformOrigin="1,0"
-                              Visibility="{Binding IsCompact, ElementName=Root, Converter={StaticResource BooleanToVisibilityConverterEx}, ConverterParameter=Invert}">
-                            <Grid.RenderTransform>
+                        <Path x:Name="TabInk" Data="{StaticResource TaskTabShape}" RenderTransformOrigin="0.5,0.5"
+                              Fill="{Binding Status, Converter={StaticResource TaskStatusBrushConverter}, ConverterParameter=Tab}">
+                            <Path.RenderTransform>
                                 <ScaleTransform x:Name="TabScale" />
-                            </Grid.RenderTransform>
-                            <Path x:Name="TabInk" Data="{StaticResource TaskTabShape}"
-                                  Fill="{Binding Status, Converter={StaticResource TaskStatusBrushConverter}, ConverterParameter=Tab}">
-                                <Path.Style>
-                                    <Style TargetType="Path">
-                                        <Setter Property="Opacity" Value="0.46" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding Priority}" Value="High">
-                                                <Setter Property="Opacity" Value="0.92" />
-                                            </DataTrigger>
-                                            <DataTrigger Binding="{Binding Priority}" Value="Low">
-                                                <Setter Property="Opacity" Value="0.2" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Path.Style>
-                            </Path>
-                            <Path Data="M0,0.5 C21,0.5 16,33.5 40,33.5 H76"
-                                  StrokeThickness="1" Stroke="{Binding Background, ElementName=PaperSide}" />
-                        </Grid>
-                        <StackPanel x:Name="PriorityMetadata" Orientation="Horizontal"
-                                    VerticalAlignment="Center" HorizontalAlignment="Right"
-                                    TextElement.FontSize="12" TextElement.FontWeight="SemiBold"
-                                    ToolTip="{Binding ElementName=PriorityLabel, Path=(AutomationProperties.Name)}">
-                            <StackPanel.Style>
-                                <Style TargetType="StackPanel">
-                                    <Setter Property="Margin" Value="0,0,14,1" />
+                            </Path.RenderTransform>
+                            <Path.Style>
+                                <Style TargetType="Path">
+                                    <Setter Property="Opacity" Value="0.30" />
                                     <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsCompact, ElementName=Root}" Value="True">
-                                            <Setter Property="Margin" Value="0" />
+                                        <DataTrigger Binding="{Binding Priority}" Value="High">
+                                            <Setter Property="Opacity" Value="0.90" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Priority}" Value="Low">
+                                            <Setter Property="Opacity" Value="0.07" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
-                            </StackPanel.Style>
-                            <StackPanel.RenderTransform>
-                                <TranslateTransform x:Name="TabLabelOffset" />
-                            </StackPanel.RenderTransform>
+                            </Path.Style>
+                        </Path>
+                        <Path Data="{StaticResource PriorityBars}" Width="14" Height="14" Margin="8,0,0,0"
+                              HorizontalAlignment="Left" VerticalAlignment="Center" Opacity="0.22"
+                              Stroke="{Binding Foreground, ElementName=PriorityLabel}" StrokeThickness="2.6"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                        <StackPanel x:Name="PriorityMetadata" Orientation="Horizontal" Margin="8,0,0,0"
+                                    VerticalAlignment="Center" TextElement.FontSize="12" TextElement.FontWeight="SemiBold"
+                                    ToolTip="{Binding ElementName=PriorityLabel, Path=(AutomationProperties.Name)}">
                             <Path Width="14" Height="14" VerticalAlignment="Center" Margin="0,0,5,0"
-                                  Stroke="{Binding Foreground, ElementName=PriorityLabel}" StrokeThickness="1.4"
-                                  StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                  Data="M2,13 V2 C5,-0.4 8,4.5 12,2 V9 C8,11.5 5,6.6 2,9">
+                                  Stroke="{Binding Foreground, ElementName=PriorityLabel}" StrokeThickness="2.6"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round">
                                 <Path.Style>
                                     <Style TargetType="Path">
+                                        <Setter Property="Data" Value="M2,12 V10 M7,12 V7" />
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding Priority}" Value="High">
-                                                <Setter Property="Fill" Value="{Binding Foreground, ElementName=PriorityLabel}" />
+                                                <Setter Property="Data" Value="{StaticResource PriorityBars}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Priority}" Value="Low">
+                                                <Setter Property="Data" Value="M2,12 V10" />
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
@@ -454,7 +506,7 @@
                         </StackPanel>
                     </Grid>
 
-                    <Button x:Name="InlineRestoreButton" Grid.RowSpan="4"
+                    <Button x:Name="InlineRestoreButton" Grid.Column="2" Margin="6,0,0,0"
                             Content="&#xE777;" FontFamily="{StaticResource AppIconFontFamily}" FontSize="12"
                             ToolTip="恢复" AutomationProperties.Name="恢复任务"
                             HorizontalAlignment="Right" VerticalAlignment="Top"

@@ -65,13 +65,9 @@ internal static class Program
                     {
                         var theme = (ThemeService)App.Services.GetService(typeof(ThemeService))!;
                         var firstFrameBackground = ((SolidColorBrush)app.FindResource("AppBackgroundBrush")).Color;
-                        var palette = new ResourceDictionary
-                        {
-                            Source = new Uri($"/KanbanForOne;component/Styles/{expectedInitialTheme}Palette.xaml", UriKind.Relative)
-                        };
-                        var expectedBackground = expectedScheme == ColorScheme.Sky
-                            ? Color.FromRgb(0x20, 0x26, 0x33)
-                            : ((SolidColorBrush)palette["AppBackgroundBrush"]).Color;
+                        var scheme = theme.Schemes.Single(item => item.Id == expectedScheme);
+                        var preview = expectedInitialTheme == AppTheme.Dark ? scheme.Dark : scheme.Light;
+                        var expectedBackground = (Color)ColorConverter.ConvertFromString(preview.Canvas);
                         if (firstFrameBackground != expectedBackground)
                             throw new InvalidOperationException($"First rendered frame used {firstFrameBackground}, expected {expectedBackground}.");
                         var frame = (Border)window.FindName("WindowFrame");

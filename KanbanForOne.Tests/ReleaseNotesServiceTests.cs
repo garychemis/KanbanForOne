@@ -27,9 +27,12 @@ public sealed class ReleaseNotesServiceTests
         var history = ReleaseNotesService.FromAssembly(assembly);
         Assert.Equal($"v{assembly.GetName().Version}", history[0].Version);
         Assert.Equal("2026-12-19", history[0].Date);
-        Assert.Contains(history[0].Items, item => item.Contains("六套配色"));
-        Assert.Contains(history[0].Items, item => item.Contains("设计文件名称"));
-        IReadOnlyList<ReleaseNoteEntry> releases = history.Skip(1).ToArray();
+        Assert.Contains(history[0].Items, item => item.Contains("修复选择配色后卡片颜色丢失问题"));
+        Assert.Equal("v0.6.0.0", history[1].Version);
+        Assert.Equal("2026-12-18", history[1].Date);
+        Assert.Contains(history[1].Items, item => item.Contains("六套配色"));
+        Assert.Contains(history[1].Items, item => item.Contains("设计文件名称"));
+        IReadOnlyList<ReleaseNoteEntry> releases = history.Skip(2).ToArray();
 
         Assert.Equal(15, releases.Count);
         Assert.Equal("v0.5.2.2", releases[0].Version);

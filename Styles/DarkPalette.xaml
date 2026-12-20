@@ -3,28 +3,30 @@
                     xmlns:po="http://schemas.microsoft.com/winfx/2006/xaml/presentation/options"
                     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="po">
     <!-- Card backgrounds follow task status. Keep shared Color and Brush resources in sync. -->
-    <SolidColorBrush x:Key="TaskPaperFoot" Color="#20040E1B" po:Freeze="False" />
-    <SolidColorBrush x:Key="TaskTodoTabBrush" Color="#4F6076" po:Freeze="False" />
-    <SolidColorBrush x:Key="TaskDoingTabBrush" Color="#27678E" po:Freeze="False" />
-    <SolidColorBrush x:Key="TaskBlockedTabBrush" Color="#894962" po:Freeze="False" />
-    <SolidColorBrush x:Key="TaskLateWash" Color="#35AF5442" po:Freeze="False" />
-    <Color x:Key="NativeWindowColor">#282F38</Color>
-    <Color x:Key="NativeMutedTextColor">#C5D0DD</Color>
-    <Color x:Key="BrandNavyColor">#EFF4F9</Color>
-    <Color x:Key="BrandNavyHoverColor">#405D7B</Color>
-    <Color x:Key="BrandNavyPressedColor">#314762</Color>
-    <Color x:Key="BrandTealColor">#ABCDFD</Color>
-    <Color x:Key="BrandPaperColor">#222932</Color>
-    <Color x:Key="CardSurfaceColor">#303A48</Color>
+    <SolidColorBrush x:Key="TaskCardTintBrush" Color="#370E1523" po:Freeze="False" />
+    <SolidColorBrush x:Key="TaskTodoTintBrush" Color="#080E1523" po:Freeze="False" />
+    <SolidColorBrush x:Key="TaskCardEdgeTintBrush" Color="#500E1523" po:Freeze="False" />
+    <SolidColorBrush x:Key="TaskTodoTabBrush" Color="#526782" po:Freeze="False" />
+    <SolidColorBrush x:Key="TaskDoingTabBrush" Color="#266993" po:Freeze="False" />
+    <SolidColorBrush x:Key="TaskBlockedTabBrush" Color="#924963" po:Freeze="False" />
+    <SolidColorBrush x:Key="TaskLateWash" Color="#623532" po:Freeze="False" />
+    <Color x:Key="NativeWindowColor">#161820</Color>
+    <Color x:Key="NativeMutedTextColor">#B9C1D4</Color>
+    <Color x:Key="BrandNavyColor">#EEF1FA</Color>
+    <Color x:Key="BrandNavyHoverColor">#E7ECFF</Color>
+    <Color x:Key="BrandNavyPressedColor">#B8C7FF</Color>
+    <Color x:Key="BrandTealColor">#AEBEFF</Color>
+    <Color x:Key="BrandPaperColor">#232632</Color>
+    <Color x:Key="CardSurfaceColor">#232632</Color>
     <Color x:Key="WorkHourModuleTintColor">#37332E</Color>
-    <Color x:Key="DesignConditionModuleTintColor">#2A3544</Color>
-    <Color x:Key="NoteCardBackgroundColor">#403B29</Color>
+    <Color x:Key="DesignConditionModuleTintColor">#2B3248</Color>
+    <Color x:Key="NoteCardBackgroundColor">#413822</Color>
     <Color x:Key="BlockedCardBackgroundColor">#4C303F</Color>
     <Color x:Key="BlockedCardBorderColor">#845064</Color>
     <Color x:Key="BlockedCardTextColor">#FFADC4</Color>
-    <Color x:Key="DrawerStrongSurfaceColor">#324760</Color>
-    <Color x:Key="DrawerTextPrimaryColor">#EFF4F9</Color>
-    <Color x:Key="DrawerSoftDividerColor">#353E47</Color>
+    <Color x:Key="DrawerStrongSurfaceColor">#303C61</Color>
+    <Color x:Key="DrawerTextPrimaryColor">#EEF1FA</Color>
+    <Color x:Key="DrawerSoftDividerColor">#373D4F</Color>
     <Color x:Key="SegmentTodoBackgroundColor">#2B333E</Color>
     <Color x:Key="SegmentTodoBorderColor">#505E70</Color>
     <Color x:Key="SegmentTodoForegroundColor">#C0CDDF</Color>
@@ -42,19 +44,19 @@
     <Color x:Key="SegmentMediumForegroundColor">#C5D0DD</Color>
     <Color x:Key="SegmentLowBackgroundColor">#1D2229</Color>
     <Color x:Key="SegmentLowBorderColor">#404B58</Color>
-    <SolidColorBrush x:Key="DrawerPanelBackgroundBrush" Color="#1D2229" po:Freeze="False" />
-    <SolidColorBrush x:Key="DrawerNoteBackgroundBrush" Color="#403B29" po:Freeze="False" />
-    <SolidColorBrush x:Key="DrawerTextPrimaryBrush" Color="#EFF4F9" po:Freeze="False" />
-    <SolidColorBrush x:Key="DrawerTextSecondaryBrush" Color="#C5D0DD" po:Freeze="False" />
-    <SolidColorBrush x:Key="DrawerMutedBrush" Color="#C5D0DD" po:Freeze="False" />
-    <SolidColorBrush x:Key="DrawerSoftDividerBrush" Color="#353E47" po:Freeze="False" />
-    <SolidColorBrush x:Key="DrawerSoftSurfaceBrush" Color="#282F38" po:Freeze="False" />
-    <SolidColorBrush x:Key="DrawerStrongSurfaceBrush" Color="#324760" po:Freeze="False" />
-    <SolidColorBrush x:Key="BrandNavyBrush" Color="#EFF4F9" po:Freeze="False" />
-    <SolidColorBrush x:Key="BrandTealBrush" Color="#ABCDFD" po:Freeze="False" />
-    <SolidColorBrush x:Key="BrandPaperBrush" Color="#222932" po:Freeze="False" />
-    <SolidColorBrush x:Key="BrandTealTintBrush" Color="#324760" po:Freeze="False" />
-    <SolidColorBrush x:Key="CardSurfaceBrush" Color="#303A48" po:Freeze="False" />
+    <SolidColorBrush x:Key="DrawerPanelBackgroundBrush" Color="#232632" po:Freeze="False" />
+    <SolidColorBrush x:Key="DrawerNoteBackgroundBrush" Color="#413822" po:Freeze="False" />
+    <SolidColorBrush x:Key="DrawerTextPrimaryBrush" Color="#EEF1FA" po:Freeze="False" />
+    <SolidColorBrush x:Key="DrawerTextSecondaryBrush" Color="#B9C1D4" po:Freeze="False" />
+    <SolidColorBrush x:Key="DrawerMutedBrush" Color="#B9C1D4" po:Freeze="False" />
+    <SolidColorBrush x:Key="DrawerSoftDividerBrush" Color="#373D4F" po:Freeze="False" />
+    <SolidColorBrush x:Key="DrawerSoftSurfaceBrush" Color="#232632" po:Freeze="False" />
+    <SolidColorBrush x:Key="DrawerStrongSurfaceBrush" Color="#303C61" po:Freeze="False" />
+    <SolidColorBrush x:Key="BrandNavyBrush" Color="#EEF1FA" po:Freeze="False" />
+    <SolidColorBrush x:Key="BrandTealBrush" Color="#AEBEFF" po:Freeze="False" />
+    <SolidColorBrush x:Key="BrandPaperBrush" Color="#232632" po:Freeze="False" />
+    <SolidColorBrush x:Key="BrandTealTintBrush" Color="#303C61" po:Freeze="False" />
+    <SolidColorBrush x:Key="CardSurfaceBrush" Color="#232632" po:Freeze="False" />
     <SolidColorBrush x:Key="WorkHourModuleTintBrush" Color="#37332E" po:Freeze="False" />
     <SolidColorBrush x:Key="WorkHourModuleHoverBrush" Color="#453B30" po:Freeze="False" />
     <SolidColorBrush x:Key="WorkHourModuleAccentBrush" Color="#EEC894" po:Freeze="False" />
@@ -63,69 +65,70 @@
     <SolidColorBrush x:Key="WorkHourModuleBorderBrush" Color="#665849" po:Freeze="False" />
     <SolidColorBrush x:Key="WorkHourModuleHoverBorderBrush" Color="#EEC894" po:Freeze="False" />
     <SolidColorBrush x:Key="WorkHourModuleTextBrush" Color="#EEC894" po:Freeze="False" />
-    <SolidColorBrush x:Key="DesignConditionModuleTintBrush" Color="#2A3544" po:Freeze="False" />
-    <SolidColorBrush x:Key="DesignConditionModuleHoverBrush" Color="#324860" po:Freeze="False" />
-    <SolidColorBrush x:Key="DesignConditionModuleAccentBrush" Color="#ACD6FF" po:Freeze="False" />
-    <SolidColorBrush x:Key="DesignConditionModuleAccentHoverBrush" Color="#ACD6FF" po:Freeze="False" />
-    <SolidColorBrush x:Key="DesignConditionModuleAccentPressedBrush" Color="#ACD6FF" po:Freeze="False" />
-    <SolidColorBrush x:Key="DesignConditionModuleBorderBrush" Color="#4D6177" po:Freeze="False" />
-    <SolidColorBrush x:Key="DesignConditionModuleHoverBorderBrush" Color="#ACD6FF" po:Freeze="False" />
-    <SolidColorBrush x:Key="DesignConditionModuleTextBrush" Color="#ACD6FF" po:Freeze="False" />
+    <SolidColorBrush x:Key="DesignConditionModuleTintBrush" Color="#2B3248" po:Freeze="False" />
+    <SolidColorBrush x:Key="DesignConditionModuleHoverBrush" Color="#303B59" po:Freeze="False" />
+    <SolidColorBrush x:Key="DesignConditionModuleAccentBrush" Color="#AEBEFF" po:Freeze="False" />
+    <SolidColorBrush x:Key="DesignConditionModuleAccentHoverBrush" Color="#AEBEFF" po:Freeze="False" />
+    <SolidColorBrush x:Key="DesignConditionModuleAccentPressedBrush" Color="#AEBEFF" po:Freeze="False" />
+    <SolidColorBrush x:Key="DesignConditionModuleBorderBrush" Color="#45547C" po:Freeze="False" />
+    <SolidColorBrush x:Key="DesignConditionModuleHoverBorderBrush" Color="#AEBEFF" po:Freeze="False" />
+    <SolidColorBrush x:Key="DesignConditionModuleTextBrush" Color="#AEBEFF" po:Freeze="False" />
     <!-- Archive direction tokens remain stable when a page applies its local theme scope. -->
-    <SolidColorBrush x:Key="IssuedDesignConditionModuleTintBrush" Color="#2A3544" po:Freeze="False" />
-    <SolidColorBrush x:Key="IssuedDesignConditionModuleAccentBrush" Color="#ACD6FF" po:Freeze="False" />
-    <SolidColorBrush x:Key="IssuedDesignConditionModuleTextBrush" Color="#ACD6FF" po:Freeze="False" />
-    <SolidColorBrush x:Key="ReceivedDesignConditionModuleTintBrush" Color="#303741" po:Freeze="False" />
-    <SolidColorBrush x:Key="ReceivedDesignConditionModuleHoverBrush" Color="#3D4753" po:Freeze="False" />
-    <SolidColorBrush x:Key="ReceivedDesignConditionModuleAccentBrush" Color="#C5D0DD" po:Freeze="False" />
-    <SolidColorBrush x:Key="ReceivedDesignConditionModuleAccentHoverBrush" Color="#C5D0DD" po:Freeze="False" />
-    <SolidColorBrush x:Key="ReceivedDesignConditionModuleAccentPressedBrush" Color="#C5D0DD" po:Freeze="False" />
-    <SolidColorBrush x:Key="ReceivedDesignConditionModuleBorderBrush" Color="#4E5968" po:Freeze="False" />
-    <SolidColorBrush x:Key="ReceivedDesignConditionModuleHoverBorderBrush" Color="#C5D0DD" po:Freeze="False" />
-    <SolidColorBrush x:Key="ReceivedDesignConditionModuleTextBrush" Color="#C5D0DD" po:Freeze="False" />
-    <SolidColorBrush x:Key="ReceivedConditionDialogSurfaceBrush" Color="#1D2229" po:Freeze="False" />
-    <SolidColorBrush x:Key="ReceivedConditionFieldBackgroundBrush" Color="#282F38" po:Freeze="False" />
-    <SolidColorBrush x:Key="ReceivedConditionFieldBorderBrush" Color="#919FAE" po:Freeze="False" />
-    <SolidColorBrush x:Key="ReceivedConditionFieldHoverBrush" Color="#34415A" po:Freeze="False" />
-    <SolidColorBrush x:Key="ReceivedConditionFieldSelectedBrush" Color="#3D4753" po:Freeze="False" />
-    <SolidColorBrush x:Key="ReceivedConditionPrimaryTextBrush" Color="#EFF4F9" po:Freeze="False" />
-    <SolidColorBrush x:Key="ReceivedConditionSecondaryTextBrush" Color="#C5D0DD" po:Freeze="False" />
-    <SolidColorBrush x:Key="ReceivedConditionDrawingHeaderBrush" Color="#3D4753" po:Freeze="False" />
-    <SolidColorBrush x:Key="ReceivedConditionDrawingAlternateRowBrush" Color="#303741" po:Freeze="False" />
-    <SolidColorBrush x:Key="ReceivedConditionInputHoverBorderBrush" Color="#C5D0DD" po:Freeze="False" />
-    <SolidColorBrush x:Key="ReceivedConditionRowHoverBrush" Color="#34415A" po:Freeze="False" />
-    <SolidColorBrush x:Key="ReceivedConditionTreeSecondaryBrush" Color="#A0AFC8" po:Freeze="False" />
-    <SolidColorBrush x:Key="ReceivedConditionButtonBrush" Color="#354E6A" po:Freeze="False" />
-    <SolidColorBrush x:Key="ReceivedConditionButtonPressedBrush" Color="#314762" po:Freeze="False" />
-    <SolidColorBrush x:Key="ReceivedConditionButtonForegroundBrush" Color="#EFF6FF" po:Freeze="False" />
-    <SolidColorBrush x:Key="ArchiveModuleTintBrush" Color="#303741" po:Freeze="False" />
-    <SolidColorBrush x:Key="ArchiveModuleHoverBrush" Color="#3D4753" po:Freeze="False" />
-    <SolidColorBrush x:Key="ArchiveModuleBorderBrush" Color="#4E5968" po:Freeze="False" />
-    <SolidColorBrush x:Key="ArchiveModuleTextBrush" Color="#C5D0DD" po:Freeze="False" />
-    <SolidColorBrush x:Key="ArchiveColumnBackgroundBrush" Color="#1D2229" po:Freeze="False" />
-    <SolidColorBrush x:Key="ArchiveCardTintBrush" Color="#303741" po:Freeze="False" />
-    <SolidColorBrush x:Key="AppBackgroundBrush" Color="#1D2229" po:Freeze="False" />
-    <SolidColorBrush x:Key="MainContentBackgroundBrush" Color="#1D2229" po:Freeze="False" />
-    <SolidColorBrush x:Key="WindowOutlineBrush" Color="#495768" po:Freeze="False" />
-    <SolidColorBrush x:Key="SideNavBackgroundBrush" Color="#222932" po:Freeze="False" />
-    <SolidColorBrush x:Key="TopNavBackgroundBrush" Color="#222932" po:Freeze="False" />
-    <SolidColorBrush x:Key="ToolbarBackgroundBrush" Color="#282F38" po:Freeze="False" />
-    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#EFF4F9" po:Freeze="False" />
-    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#C5D0DD" po:Freeze="False" />
-    <SolidColorBrush x:Key="BorderBrushSoft" Color="#404B58" po:Freeze="False" />
-    <SolidColorBrush x:Key="ControlBorderBrush" Color="#919FAE" po:Freeze="False" />
-    <SolidColorBrush x:Key="ActiveLineBrush" Color="#96BFFF" po:Freeze="False" />
-    <SolidColorBrush x:Key="TopNavTextBrush" Color="#EFF4F9" po:Freeze="False" />
-    <SolidColorBrush x:Key="TopNavActiveBrush" Color="#ACD6FF" po:Freeze="False" />
-    <SolidColorBrush x:Key="TopNavHoverBrush" Color="#34415A" po:Freeze="False" />
+    <SolidColorBrush x:Key="IssuedDesignConditionModuleTintBrush" Color="#2B3248" po:Freeze="False" />
+    <SolidColorBrush x:Key="IssuedDesignConditionModuleAccentBrush" Color="#AEBEFF" po:Freeze="False" />
+    <SolidColorBrush x:Key="IssuedDesignConditionModuleTextBrush" Color="#AEBEFF" po:Freeze="False" />
+    <SolidColorBrush x:Key="ReceivedDesignConditionModuleTintBrush" Color="#2B2E3B" po:Freeze="False" />
+    <SolidColorBrush x:Key="ReceivedDesignConditionModuleHoverBrush" Color="#333846" po:Freeze="False" />
+    <SolidColorBrush x:Key="ReceivedDesignConditionModuleAccentBrush" Color="#B9C1D4" po:Freeze="False" />
+    <SolidColorBrush x:Key="ReceivedDesignConditionModuleAccentHoverBrush" Color="#B9C1D4" po:Freeze="False" />
+    <SolidColorBrush x:Key="ReceivedDesignConditionModuleAccentPressedBrush" Color="#B9C1D4" po:Freeze="False" />
+    <SolidColorBrush x:Key="ReceivedDesignConditionModuleBorderBrush" Color="#373D4F" po:Freeze="False" />
+    <SolidColorBrush x:Key="ReceivedDesignConditionModuleHoverBorderBrush" Color="#B9C1D4" po:Freeze="False" />
+    <SolidColorBrush x:Key="ReceivedDesignConditionModuleTextBrush" Color="#B9C1D4" po:Freeze="False" />
+    <SolidColorBrush x:Key="ReceivedConditionDialogSurfaceBrush" Color="#161820" po:Freeze="False" />
+    <SolidColorBrush x:Key="ReceivedConditionFieldBackgroundBrush" Color="#232632" po:Freeze="False" />
+    <SolidColorBrush x:Key="ReceivedConditionFieldBorderBrush" Color="#566078" po:Freeze="False" />
+    <SolidColorBrush x:Key="ReceivedConditionFieldHoverBrush" Color="#33394E" po:Freeze="False" />
+    <SolidColorBrush x:Key="ReceivedConditionFieldSelectedBrush" Color="#303C61" po:Freeze="False" />
+    <SolidColorBrush x:Key="ReceivedConditionPrimaryTextBrush" Color="#EEF1FA" po:Freeze="False" />
+    <SolidColorBrush x:Key="ReceivedConditionSecondaryTextBrush" Color="#B9C1D4" po:Freeze="False" />
+    <SolidColorBrush x:Key="ReceivedConditionDrawingHeaderBrush" Color="#333846" po:Freeze="False" />
+    <SolidColorBrush x:Key="ReceivedConditionDrawingAlternateRowBrush" Color="#2B2E3B" po:Freeze="False" />
+    <SolidColorBrush x:Key="ReceivedConditionInputHoverBorderBrush" Color="#B9C1D4" po:Freeze="False" />
+    <SolidColorBrush x:Key="ReceivedConditionRowHoverBrush" Color="#33394E" po:Freeze="False" />
+    <SolidColorBrush x:Key="ReceivedConditionTreeSecondaryBrush" Color="#B9C1D4" po:Freeze="False" />
+    <SolidColorBrush x:Key="ReceivedConditionButtonBrush" Color="#D7DFFF" po:Freeze="False" />
+    <SolidColorBrush x:Key="ReceivedConditionButtonPressedBrush" Color="#B8C7FF" po:Freeze="False" />
+    <SolidColorBrush x:Key="ReceivedConditionButtonForegroundBrush" Color="#1D2947" po:Freeze="False" />
+    <SolidColorBrush x:Key="ArchiveModuleTintBrush" Color="#1E212C" po:Freeze="False" />
+    <SolidColorBrush x:Key="ArchiveModuleHoverBrush" Color="#33394E" po:Freeze="False" />
+    <SolidColorBrush x:Key="ArchiveModuleBorderBrush" Color="#373D4F" po:Freeze="False" />
+    <SolidColorBrush x:Key="ArchiveModuleTextBrush" Color="#B9C1D4" po:Freeze="False" />
+    <SolidColorBrush x:Key="ArchiveColumnBackgroundBrush" Color="#161820" po:Freeze="False" />
+    <SolidColorBrush x:Key="ArchiveCardTintBrush" Color="#2B2E3B" po:Freeze="False" />
+    <SolidColorBrush x:Key="AppBackgroundBrush" Color="#161820" po:Freeze="False" />
+    <SolidColorBrush x:Key="MainContentBackgroundBrush" Color="#161820" po:Freeze="False" />
+    <SolidColorBrush x:Key="WindowOutlineBrush" Color="#42495E" po:Freeze="False" />
+    <SolidColorBrush x:Key="SideNavBackgroundBrush" Color="#1D202B" po:Freeze="False" />
+    <SolidColorBrush x:Key="TopNavBackgroundBrush" Color="#1D202B" po:Freeze="False" />
+    <SolidColorBrush x:Key="ToolbarBackgroundBrush" Color="#1E212C" po:Freeze="False" />
+    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#EEF1FA" po:Freeze="False" />
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#B9C1D4" po:Freeze="False" />
+    <SolidColorBrush x:Key="BorderBrushSoft" Color="#373D4F" po:Freeze="False" />
+    <SolidColorBrush x:Key="ControlBorderBrush" Color="#566078" po:Freeze="False" />
+    <SolidColorBrush x:Key="ActiveLineBrush" Color="#9BAFFF" po:Freeze="False" />
+    <SolidColorBrush x:Key="TopNavTextBrush" Color="#DDE2F1" po:Freeze="False" />
+    <SolidColorBrush x:Key="TopNavActiveBrush" Color="#B6C5FF" po:Freeze="False" />
+    <SolidColorBrush x:Key="TopNavSelectedBrush" Color="#353F5D" po:Freeze="False" />
+    <SolidColorBrush x:Key="TopNavHoverBrush" Color="#303650" po:Freeze="False" />
     <SolidColorBrush x:Key="TaskCardBorderBrush" Color="#404B58" po:Freeze="False" />
-    <SolidColorBrush x:Key="SelectedBackgroundBrush" Color="#324760" po:Freeze="False" />
-    <SolidColorBrush x:Key="ColumnBackgroundBrush" Color="#1D2229" po:Freeze="False" />
-    <SolidColorBrush x:Key="NoteCardBackgroundBrush" Color="#403B29" po:Freeze="False" />
-    <SolidColorBrush x:Key="NoteCardBorderBrush" Color="#5D5339" po:Freeze="False" />
-    <SolidColorBrush x:Key="NoteCardHoverBorderBrush" Color="#F5D48E" po:Freeze="False" />
-    <SolidColorBrush x:Key="NoteCardTextPrimaryBrush" Color="#F1ECDD" po:Freeze="False" />
-    <SolidColorBrush x:Key="NoteCardTextSecondaryBrush" Color="#C5D0DD" po:Freeze="False" />
+    <SolidColorBrush x:Key="SelectedBackgroundBrush" Color="#303C61" po:Freeze="False" />
+    <SolidColorBrush x:Key="ColumnBackgroundBrush" Color="#161820" po:Freeze="False" />
+    <SolidColorBrush x:Key="NoteCardBackgroundBrush" Color="#413822" po:Freeze="False" />
+    <SolidColorBrush x:Key="NoteCardBorderBrush" Color="#665638" po:Freeze="False" />
+    <SolidColorBrush x:Key="NoteCardHoverBorderBrush" Color="#F7DFA0" po:Freeze="False" />
+    <SolidColorBrush x:Key="NoteCardTextPrimaryBrush" Color="#F7DFA0" po:Freeze="False" />
+    <SolidColorBrush x:Key="NoteCardTextSecondaryBrush" Color="#F7DFA0" po:Freeze="False" />
     <!-- Custom memo paper stays consistent across global schemes. Butter follows the active scheme. -->
     <SolidColorBrush x:Key="PaperApricotBrush" Color="#503522" po:Freeze="False" />
     <SolidColorBrush x:Key="PaperApricotEdgeBrush" Color="#735135" po:Freeze="False" />
@@ -170,62 +173,62 @@
     <SolidColorBrush x:Key="BlockedCardTextBrush" Color="#FFADC4" po:Freeze="False" />
     <SolidColorBrush x:Key="TaskCardPrimaryBrush" Color="#EFF4F9" po:Freeze="False" />
     <SolidColorBrush x:Key="TaskCardSecondaryBrush" Color="#C5D0DD" po:Freeze="False" />
-    <SolidColorBrush x:Key="SurfaceBrush" Color="#282F38" po:Freeze="False" />
-    <SolidColorBrush x:Key="HoverBrush" Color="#34415A" po:Freeze="False" />
-    <SolidColorBrush x:Key="AccentBrush" Color="#ACD6FF" po:Freeze="False" />
-    <SolidColorBrush x:Key="PrimaryButtonBrush" Color="#354E6A" po:Freeze="False" />
-    <SolidColorBrush x:Key="ButtonHoverBrush" Color="#405D7B" po:Freeze="False" />
-    <SolidColorBrush x:Key="ButtonPressedBrush" Color="#314762" po:Freeze="False" />
-    <SolidColorBrush x:Key="DisabledBrush" Color="#3B4456" po:Freeze="False" />
+    <SolidColorBrush x:Key="SurfaceBrush" Color="#232632" po:Freeze="False" />
+    <SolidColorBrush x:Key="HoverBrush" Color="#33394E" po:Freeze="False" />
+    <SolidColorBrush x:Key="AccentBrush" Color="#AEBEFF" po:Freeze="False" />
+    <SolidColorBrush x:Key="PrimaryButtonBrush" Color="#D7DFFF" po:Freeze="False" />
+    <SolidColorBrush x:Key="ButtonHoverBrush" Color="#E7ECFF" po:Freeze="False" />
+    <SolidColorBrush x:Key="ButtonPressedBrush" Color="#B8C7FF" po:Freeze="False" />
+    <SolidColorBrush x:Key="DisabledBrush" Color="#2B2E3B" po:Freeze="False" />
     <SolidColorBrush x:Key="DangerBrush" Color="#FFBDAE" po:Freeze="False" />
     <SolidColorBrush x:Key="DangerTintBrush" Color="#48312B" po:Freeze="False" />
     <SolidColorBrush x:Key="DangerBorderBrush" Color="#956D64" po:Freeze="False" />
-    <SolidColorBrush x:Key="DialogSurfaceBrush" Color="#1D2229" po:Freeze="False" />
-    <SolidColorBrush x:Key="DialogHeaderBrush" Color="#222932" po:Freeze="False" />
-    <SolidColorBrush x:Key="DialogSurfaceHoverBrush" Color="#34415A" po:Freeze="False" />
-    <SolidColorBrush x:Key="WorkOptionPanelBrush" Color="#282F38" po:Freeze="False" />
-    <SolidColorBrush x:Key="WorkOptionChipBrush" Color="#303A48" po:Freeze="False" />
-    <SolidColorBrush x:Key="WorkOptionChipBorderBrush" Color="#404B58" po:Freeze="False" />
-    <SolidColorBrush x:Key="WorkOptionAccentBrush" Color="#ABCDFD" po:Freeze="False" />
-    <SolidColorBrush x:Key="WorkOptionAccentStrongBrush" Color="#354E6A" po:Freeze="False" />
-    <SolidColorBrush x:Key="SpotlightTextPrimaryBrush" Color="#EFF4F9" po:Freeze="False" />
-    <SolidColorBrush x:Key="SpotlightTextSecondaryBrush" Color="#C5D0DD" po:Freeze="False" />
-    <SolidColorBrush x:Key="SpotlightTextMutedBrush" Color="#C5D0DD" po:Freeze="False" />
-    <SolidColorBrush x:Key="SpotlightSurfaceDialogBrush" Color="#1D2229" po:Freeze="False" />
-    <SolidColorBrush x:Key="SpotlightSurfaceBlockBrush" Color="#282F38" po:Freeze="False" />
-    <SolidColorBrush x:Key="SpotlightSurfaceInputBrush" Color="#282F38" po:Freeze="False" />
-    <SolidColorBrush x:Key="SpotlightBorderSoftBrush" Color="#404B58" po:Freeze="False" />
-    <SolidColorBrush x:Key="SpotlightPrimaryBrush" Color="#EFF4F9" po:Freeze="False" />
-    <SolidColorBrush x:Key="WorkHourDialogSurfaceBrush" Color="#1D2229" po:Freeze="False" />
-    <SolidColorBrush x:Key="WorkHourFieldBackgroundBrush" Color="#282F38" po:Freeze="False" />
-    <SolidColorBrush x:Key="WorkHourBorderBrush" Color="#919FAE" po:Freeze="False" />
-    <SolidColorBrush x:Key="WorkHourHoverBrush" Color="#34415A" po:Freeze="False" />
-    <SolidColorBrush x:Key="WorkHourSelectedBrush" Color="#324760" po:Freeze="False" />
-    <SolidColorBrush x:Key="WorkHourPrimaryTextBrush" Color="#EFF4F9" po:Freeze="False" />
-    <SolidColorBrush x:Key="WorkHourSecondaryTextBrush" Color="#C5D0DD" po:Freeze="False" />
-    <SolidColorBrush x:Key="ConditionDialogSurfaceBrush" Color="#1D2229" po:Freeze="False" />
-    <SolidColorBrush x:Key="ConditionFieldBackgroundBrush" Color="#282F38" po:Freeze="False" />
-    <SolidColorBrush x:Key="ConditionFieldBorderBrush" Color="#919FAE" po:Freeze="False" />
-    <SolidColorBrush x:Key="ConditionFieldHoverBrush" Color="#34415A" po:Freeze="False" />
-    <SolidColorBrush x:Key="ConditionFieldSelectedBrush" Color="#324760" po:Freeze="False" />
-    <SolidColorBrush x:Key="ConditionPrimaryTextBrush" Color="#EFF4F9" po:Freeze="False" />
-    <SolidColorBrush x:Key="ConditionSecondaryTextBrush" Color="#C5D0DD" po:Freeze="False" />
-    <SolidColorBrush x:Key="ConditionDrawingHeaderBrush" Color="#324860" po:Freeze="False" />
-    <SolidColorBrush x:Key="ConditionDrawingAlternateRowBrush" Color="#1D2229" po:Freeze="False" />
+    <SolidColorBrush x:Key="DialogSurfaceBrush" Color="#232632" po:Freeze="False" />
+    <SolidColorBrush x:Key="DialogHeaderBrush" Color="#232632" po:Freeze="False" />
+    <SolidColorBrush x:Key="DialogSurfaceHoverBrush" Color="#33394E" po:Freeze="False" />
+    <SolidColorBrush x:Key="WorkOptionPanelBrush" Color="#232632" po:Freeze="False" />
+    <SolidColorBrush x:Key="WorkOptionChipBrush" Color="#2B2E3B" po:Freeze="False" />
+    <SolidColorBrush x:Key="WorkOptionChipBorderBrush" Color="#373D4F" po:Freeze="False" />
+    <SolidColorBrush x:Key="WorkOptionAccentBrush" Color="#AEBEFF" po:Freeze="False" />
+    <SolidColorBrush x:Key="WorkOptionAccentStrongBrush" Color="#D7DFFF" po:Freeze="False" />
+    <SolidColorBrush x:Key="SpotlightTextPrimaryBrush" Color="#EEF1FA" po:Freeze="False" />
+    <SolidColorBrush x:Key="SpotlightTextSecondaryBrush" Color="#B9C1D4" po:Freeze="False" />
+    <SolidColorBrush x:Key="SpotlightTextMutedBrush" Color="#B9C1D4" po:Freeze="False" />
+    <SolidColorBrush x:Key="SpotlightSurfaceDialogBrush" Color="#232632" po:Freeze="False" />
+    <SolidColorBrush x:Key="SpotlightSurfaceBlockBrush" Color="#232632" po:Freeze="False" />
+    <SolidColorBrush x:Key="SpotlightSurfaceInputBrush" Color="#232632" po:Freeze="False" />
+    <SolidColorBrush x:Key="SpotlightBorderSoftBrush" Color="#373D4F" po:Freeze="False" />
+    <SolidColorBrush x:Key="SpotlightPrimaryBrush" Color="#D7DFFF" po:Freeze="False" />
+    <SolidColorBrush x:Key="WorkHourDialogSurfaceBrush" Color="#161820" po:Freeze="False" />
+    <SolidColorBrush x:Key="WorkHourFieldBackgroundBrush" Color="#232632" po:Freeze="False" />
+    <SolidColorBrush x:Key="WorkHourBorderBrush" Color="#566078" po:Freeze="False" />
+    <SolidColorBrush x:Key="WorkHourHoverBrush" Color="#33394E" po:Freeze="False" />
+    <SolidColorBrush x:Key="WorkHourSelectedBrush" Color="#303C61" po:Freeze="False" />
+    <SolidColorBrush x:Key="WorkHourPrimaryTextBrush" Color="#EEF1FA" po:Freeze="False" />
+    <SolidColorBrush x:Key="WorkHourSecondaryTextBrush" Color="#B9C1D4" po:Freeze="False" />
+    <SolidColorBrush x:Key="ConditionDialogSurfaceBrush" Color="#161820" po:Freeze="False" />
+    <SolidColorBrush x:Key="ConditionFieldBackgroundBrush" Color="#232632" po:Freeze="False" />
+    <SolidColorBrush x:Key="ConditionFieldBorderBrush" Color="#566078" po:Freeze="False" />
+    <SolidColorBrush x:Key="ConditionFieldHoverBrush" Color="#33394E" po:Freeze="False" />
+    <SolidColorBrush x:Key="ConditionFieldSelectedBrush" Color="#303C61" po:Freeze="False" />
+    <SolidColorBrush x:Key="ConditionPrimaryTextBrush" Color="#EEF1FA" po:Freeze="False" />
+    <SolidColorBrush x:Key="ConditionSecondaryTextBrush" Color="#B9C1D4" po:Freeze="False" />
+    <SolidColorBrush x:Key="ConditionDrawingHeaderBrush" Color="#303B59" po:Freeze="False" />
+    <SolidColorBrush x:Key="ConditionDrawingAlternateRowBrush" Color="#20232F" po:Freeze="False" />
     <SolidColorBrush x:Key="ConditionDrawingDangerBrush" Color="#FFBDAE" po:Freeze="False" />
     <SolidColorBrush x:Key="ConditionDrawingDangerSoftBrush" Color="#48312B" po:Freeze="False" />
     <SolidColorBrush x:Key="ConditionDrawingDangerHoverBrush" Color="#563832" po:Freeze="False" />
     <SolidColorBrush x:Key="ConditionDrawingDangerPressedBrush" Color="#654038" po:Freeze="False" />
-    <SolidColorBrush x:Key="OnAccentBrush" Color="#EFF6FF" po:Freeze="False" />
-    <SolidColorBrush x:Key="OnWarmAccentBrush" Color="#EFF6FF" po:Freeze="False" />
-    <SolidColorBrush x:Key="ScrollThumbBrush" Color="#657688" po:Freeze="False" />
-    <SolidColorBrush x:Key="ScrollThumbHoverBrush" Color="#93A6B8" po:Freeze="False" />
-    <SolidColorBrush x:Key="ArchiveDialogBadgeBrush" Color="#55282F38" po:Freeze="False" />
+    <SolidColorBrush x:Key="OnAccentBrush" Color="#1D2947" po:Freeze="False" />
+    <SolidColorBrush x:Key="OnWarmAccentBrush" Color="#1D2947" po:Freeze="False" />
+    <SolidColorBrush x:Key="ScrollThumbBrush" Color="#566078" po:Freeze="False" />
+    <SolidColorBrush x:Key="ScrollThumbHoverBrush" Color="#959FB6" po:Freeze="False" />
+    <SolidColorBrush x:Key="ArchiveDialogBadgeBrush" Color="#55232632" po:Freeze="False" />
     <SolidColorBrush x:Key="ArchiveDeleteHoverBrush" Color="#563832" po:Freeze="False" />
     <SolidColorBrush x:Key="ArchiveDeleteBorderBrush" Color="#956D64" po:Freeze="False" />
     <SolidColorBrush x:Key="ArchiveDeleteTextBrush" Color="#FFBDAE" po:Freeze="False" />
     <SolidColorBrush x:Key="ArchiveDeletePressedBrush" Color="#654038" po:Freeze="False" />
-    <SolidColorBrush x:Key="AttachmentDropSurfaceBrush" Color="#99282F38" po:Freeze="False" />
+    <SolidColorBrush x:Key="AttachmentDropSurfaceBrush" Color="#99232632" po:Freeze="False" />
     <SolidColorBrush x:Key="WarningTextBrush" Color="#EEC894" po:Freeze="False" />
     <SolidColorBrush x:Key="AttachmentErrorBrush" Color="#FFBDAE" po:Freeze="False" />
     <SolidColorBrush x:Key="BackupSuccessSurfaceBrush" Color="#2A3544" po:Freeze="False" />
@@ -236,31 +239,31 @@
     <SolidColorBrush x:Key="WarningSurfaceBrush" Color="#3F342B" po:Freeze="False" />
     <SolidColorBrush x:Key="WarningBorderBrush" Color="#845D40" po:Freeze="False" />
     <SolidColorBrush x:Key="WarningAccentBrush" Color="#FFCAA7" po:Freeze="False" />
-    <SolidColorBrush x:Key="ColumnInactiveBrush" Color="#303A48" po:Freeze="False" />
-    <SolidColorBrush x:Key="ArchiveColumnInactiveBrush" Color="#3D4753" po:Freeze="False" />
+    <SolidColorBrush x:Key="ColumnInactiveBrush" Color="#2B2E3B" po:Freeze="False" />
+    <SolidColorBrush x:Key="ArchiveColumnInactiveBrush" Color="#33394E" po:Freeze="False" />
     <SolidColorBrush x:Key="DropTargetBorderBrush" Color="#66919FAE" po:Freeze="False" />
-    <SolidColorBrush x:Key="ConditionInputHoverBorderBrush" Color="#ACD6FF" po:Freeze="False" />
-    <SolidColorBrush x:Key="InputDisabledTextBrush" Color="#C5D0DD" po:Freeze="False" />
-    <SolidColorBrush x:Key="ConditionRowHoverBrush" Color="#34415A" po:Freeze="False" />
-    <SolidColorBrush x:Key="ConditionTreeSecondaryBrush" Color="#98B7DA" po:Freeze="False" />
-    <SolidColorBrush x:Key="SpotlightFocusBorderBrush" Color="#ABCDFD" po:Freeze="False" />
-    <SolidColorBrush x:Key="SpotlightTranslucentSurfaceBrush" Color="#DF282F38" po:Freeze="False" />
-    <SolidColorBrush x:Key="SpotlightSegmentSurfaceBrush" Color="#BF282F38" po:Freeze="False" />
-    <SolidColorBrush x:Key="SpotlightHoverSurfaceBrush" Color="#34415A" po:Freeze="False" />
-    <SolidColorBrush x:Key="SpotlightActionHoverBrush" Color="#34415A" po:Freeze="False" />
-    <SolidColorBrush x:Key="SpotlightActionPressedBrush" Color="#324760" po:Freeze="False" />
-    <SolidColorBrush x:Key="SpotlightDisabledTextBrush" Color="#C5D0DD" po:Freeze="False" />
+    <SolidColorBrush x:Key="ConditionInputHoverBorderBrush" Color="#AEBEFF" po:Freeze="False" />
+    <SolidColorBrush x:Key="InputDisabledTextBrush" Color="#B9C1D4" po:Freeze="False" />
+    <SolidColorBrush x:Key="ConditionRowHoverBrush" Color="#33394E" po:Freeze="False" />
+    <SolidColorBrush x:Key="ConditionTreeSecondaryBrush" Color="#B9C1D4" po:Freeze="False" />
+    <SolidColorBrush x:Key="SpotlightFocusBorderBrush" Color="#AEBEFF" po:Freeze="False" />
+    <SolidColorBrush x:Key="SpotlightTranslucentSurfaceBrush" Color="#DF232632" po:Freeze="False" />
+    <SolidColorBrush x:Key="SpotlightSegmentSurfaceBrush" Color="#BF232632" po:Freeze="False" />
+    <SolidColorBrush x:Key="SpotlightHoverSurfaceBrush" Color="#33394E" po:Freeze="False" />
+    <SolidColorBrush x:Key="SpotlightActionHoverBrush" Color="#33394E" po:Freeze="False" />
+    <SolidColorBrush x:Key="SpotlightActionPressedBrush" Color="#303C61" po:Freeze="False" />
+    <SolidColorBrush x:Key="SpotlightDisabledTextBrush" Color="#B9C1D4" po:Freeze="False" />
     <SolidColorBrush x:Key="SpotlightDangerFocusBrush" Color="#FFBDAE" po:Freeze="False" />
     <SolidColorBrush x:Key="SpotlightOverlayBrush" Color="#75111720" po:Freeze="False" />
-    <SolidColorBrush x:Key="SpotlightDividerBrush" Color="#353E47" po:Freeze="False" />
-    <SolidColorBrush x:Key="WorkHourDisabledTextBrush" Color="#C5D0DD" po:Freeze="False" />
+    <SolidColorBrush x:Key="SpotlightDividerBrush" Color="#373D4F" po:Freeze="False" />
+    <SolidColorBrush x:Key="WorkHourDisabledTextBrush" Color="#B9C1D4" po:Freeze="False" />
     <!-- Card edges blend 16% status ink, active titles use 26%, and tag fills use 62% surface. -->
     <SolidColorBrush x:Key="TaskTodoTitleBrush" Color="#E2E9F2" po:Freeze="False" />
-    <SolidColorBrush x:Key="TaskTodoTagBackgroundBrush" Color="#222B37" po:Freeze="False" />
+    <SolidColorBrush x:Key="TaskTodoTagBackgroundBrush" Color="#394759" po:Freeze="False" />
     <SolidColorBrush x:Key="TaskDoingTitleBrush" Color="#D4F0FF" po:Freeze="False" />
-    <SolidColorBrush x:Key="TaskDoingTagBackgroundBrush" Color="#193246" po:Freeze="False" />
+    <SolidColorBrush x:Key="TaskDoingTagBackgroundBrush" Color="#244E6B" po:Freeze="False" />
     <SolidColorBrush x:Key="TaskBlockedTitleBrush" Color="#FFE1EA" po:Freeze="False" />
-    <SolidColorBrush x:Key="TaskBlockedTagBackgroundBrush" Color="#3B2632" po:Freeze="False" />
+    <SolidColorBrush x:Key="TaskBlockedTagBackgroundBrush" Color="#65384C" po:Freeze="False" />
     <SolidColorBrush x:Key="TaskDoneTitleBrush" Color="#82EDB2" po:Freeze="False" />
     <SolidColorBrush x:Key="TaskDoneTagBackgroundBrush" Color="#173429" po:Freeze="False" />
     <SolidColorBrush x:Key="TaskTodoBorderBrush" Color="#505E70" po:Freeze="False" />
@@ -289,51 +292,51 @@
     <SolidColorBrush x:Key="SegmentLowBorderBrush" Color="#404B58" po:Freeze="False" />
     <SolidColorBrush x:Key="SegmentLowBackgroundBrush" Color="#1D2229" po:Freeze="False" />
     <SolidColorBrush x:Key="SegmentDefaultBorderBrush" Color="#404B58" po:Freeze="False" />
-    <SolidColorBrush x:Key="FilterSelectedBrush" Color="#324760" po:Freeze="False" />
-    <SolidColorBrush x:Key="EditorSurfaceBrush" Color="#282F38" po:Freeze="False" />
-    <SolidColorBrush x:Key="EditorBorderBrush" Color="#919FAE" po:Freeze="False" />
-    <SolidColorBrush x:Key="EditorForegroundBrush" Color="#EFF4F9" po:Freeze="False" />
-    <SolidColorBrush x:Key="MarkdownForegroundBrush" Color="#EFF4F9" po:Freeze="False" />
-    <SolidColorBrush x:Key="MarkdownMutedBrush" Color="#C5D0DD" po:Freeze="False" />
-    <SolidColorBrush x:Key="MarkdownDividerBrush" Color="#353E47" po:Freeze="False" />
-    <SolidColorBrush x:Key="MarkdownQuoteForegroundBrush" Color="#C5D0DD" po:Freeze="False" />
-    <SolidColorBrush x:Key="MarkdownQuoteBorderBrush" Color="#404B58" po:Freeze="False" />
-    <SolidColorBrush x:Key="MarkdownCodeForegroundBrush" Color="#EFF4F9" po:Freeze="False" />
-    <SolidColorBrush x:Key="MarkdownCodeBackgroundBrush" Color="#303A48" po:Freeze="False" />
-    <SolidColorBrush x:Key="MarkdownInlineCodeBackgroundBrush" Color="#303A48" po:Freeze="False" />
-    <SolidColorBrush x:Key="MarkdownInlineCodeForegroundBrush" Color="#EFF4F9" po:Freeze="False" />
-    <SolidColorBrush x:Key="MarkdownLinkBrush" Color="#ACD6FF" po:Freeze="False" />
-    <SolidColorBrush x:Key="TagPlaceholderBrush" Color="#C5D0DD" po:Freeze="False" />
-    <SolidColorBrush x:Key="TagEditorBorderBrush" Color="#919FAE" po:Freeze="False" />
-    <SolidColorBrush x:Key="TagChipBackgroundBrush" Color="#354057" po:Freeze="False" />
-    <SolidColorBrush x:Key="TagChipForegroundBrush" Color="#C5D0DD" po:Freeze="False" />
-    <SolidColorBrush x:Key="SettingsInputBorderBrush" Color="#919FAE" po:Freeze="False" />
-    <SolidColorBrush x:Key="SettingsActionHoverBrush" Color="#405D7B" po:Freeze="False" />
-    <SolidColorBrush x:Key="SettingsActionPressedBrush" Color="#314762" po:Freeze="False" />
-    <SolidColorBrush x:Key="SettingsActionFocusBrush" Color="#ABCDFD" po:Freeze="False" />
-    <SolidColorBrush x:Key="SettingsDisabledSurfaceBrush" Color="#3B4456" po:Freeze="False" />
-    <SolidColorBrush x:Key="SettingsDisabledTextBrush" Color="#C5D0DD" po:Freeze="False" />
-    <SolidColorBrush x:Key="SettingsMutedTextBrush" Color="#C5D0DD" po:Freeze="False" />
+    <SolidColorBrush x:Key="FilterSelectedBrush" Color="#303C61" po:Freeze="False" />
+    <SolidColorBrush x:Key="EditorSurfaceBrush" Color="#232632" po:Freeze="False" />
+    <SolidColorBrush x:Key="EditorBorderBrush" Color="#566078" po:Freeze="False" />
+    <SolidColorBrush x:Key="EditorForegroundBrush" Color="#EEF1FA" po:Freeze="False" />
+    <SolidColorBrush x:Key="MarkdownForegroundBrush" Color="#EEF1FA" po:Freeze="False" />
+    <SolidColorBrush x:Key="MarkdownMutedBrush" Color="#B9C1D4" po:Freeze="False" />
+    <SolidColorBrush x:Key="MarkdownDividerBrush" Color="#373D4F" po:Freeze="False" />
+    <SolidColorBrush x:Key="MarkdownQuoteForegroundBrush" Color="#B9C1D4" po:Freeze="False" />
+    <SolidColorBrush x:Key="MarkdownQuoteBorderBrush" Color="#373D4F" po:Freeze="False" />
+    <SolidColorBrush x:Key="MarkdownCodeForegroundBrush" Color="#EEF1FA" po:Freeze="False" />
+    <SolidColorBrush x:Key="MarkdownCodeBackgroundBrush" Color="#2B2E3B" po:Freeze="False" />
+    <SolidColorBrush x:Key="MarkdownInlineCodeBackgroundBrush" Color="#2B2E3B" po:Freeze="False" />
+    <SolidColorBrush x:Key="MarkdownInlineCodeForegroundBrush" Color="#EEF1FA" po:Freeze="False" />
+    <SolidColorBrush x:Key="MarkdownLinkBrush" Color="#AEBEFF" po:Freeze="False" />
+    <SolidColorBrush x:Key="TagPlaceholderBrush" Color="#B9C1D4" po:Freeze="False" />
+    <SolidColorBrush x:Key="TagEditorBorderBrush" Color="#566078" po:Freeze="False" />
+    <SolidColorBrush x:Key="TagChipBackgroundBrush" Color="#2B2E3B" po:Freeze="False" />
+    <SolidColorBrush x:Key="TagChipForegroundBrush" Color="#B9C1D4" po:Freeze="False" />
+    <SolidColorBrush x:Key="SettingsInputBorderBrush" Color="#566078" po:Freeze="False" />
+    <SolidColorBrush x:Key="SettingsActionHoverBrush" Color="#E7ECFF" po:Freeze="False" />
+    <SolidColorBrush x:Key="SettingsActionPressedBrush" Color="#B8C7FF" po:Freeze="False" />
+    <SolidColorBrush x:Key="SettingsActionFocusBrush" Color="#AEBEFF" po:Freeze="False" />
+    <SolidColorBrush x:Key="SettingsDisabledSurfaceBrush" Color="#2B2E3B" po:Freeze="False" />
+    <SolidColorBrush x:Key="SettingsDisabledTextBrush" Color="#B9C1D4" po:Freeze="False" />
+    <SolidColorBrush x:Key="SettingsMutedTextBrush" Color="#B9C1D4" po:Freeze="False" />
     <SolidColorBrush x:Key="SettingsRemoveHoverBrush" Color="#563832" po:Freeze="False" />
     <SolidColorBrush x:Key="SettingsRemoveTextBrush" Color="#FFBDAE" po:Freeze="False" />
     <SolidColorBrush x:Key="SettingsRemovePressedBrush" Color="#654038" po:Freeze="False" />
     <SolidColorBrush x:Key="SettingsRemoveFocusBrush" Color="#FFBDAE" po:Freeze="False" />
-    <SolidColorBrush x:Key="SettingsHintSurfaceBrush" Color="#2A3544" po:Freeze="False" />
-    <SolidColorBrush x:Key="SettingsHintBorderBrush" Color="#4D6177" po:Freeze="False" />
-    <SolidColorBrush x:Key="SettingsHintTextBrush" Color="#ACD6FF" po:Freeze="False" />
-    <SolidColorBrush x:Key="SettingsGroupBorderBrush" Color="#404B58" po:Freeze="False" />
-    <SolidColorBrush x:Key="SettingsGroupBadgeBrush" Color="#324760" po:Freeze="False" />
-    <SolidColorBrush x:Key="SettingsGroupBadgeTextBrush" Color="#ACD6FF" po:Freeze="False" />
-    <SolidColorBrush x:Key="SettingsPlaceholderBrush" Color="#C5D0DD" po:Freeze="False" />
-    <SolidColorBrush x:Key="SettingsChipTextBrush" Color="#EFF4F9" po:Freeze="False" />
-    <SolidColorBrush x:Key="SettingsReleaseSurfaceBrush" Color="#1D2229" po:Freeze="False" />
-    <SolidColorBrush x:Key="SettingsReleaseBorderBrush" Color="#404B58" po:Freeze="False" />
-    <SolidColorBrush x:Key="TopNavCloseBrush" Color="#C5D0DD" po:Freeze="False" />
-    <SolidColorBrush x:Key="SolidActionBrush" Color="#354E6A" po:Freeze="False" />
+    <SolidColorBrush x:Key="SettingsHintSurfaceBrush" Color="#2B3248" po:Freeze="False" />
+    <SolidColorBrush x:Key="SettingsHintBorderBrush" Color="#45547C" po:Freeze="False" />
+    <SolidColorBrush x:Key="SettingsHintTextBrush" Color="#AEBEFF" po:Freeze="False" />
+    <SolidColorBrush x:Key="SettingsGroupBorderBrush" Color="#373D4F" po:Freeze="False" />
+    <SolidColorBrush x:Key="SettingsGroupBadgeBrush" Color="#303C61" po:Freeze="False" />
+    <SolidColorBrush x:Key="SettingsGroupBadgeTextBrush" Color="#AEBEFF" po:Freeze="False" />
+    <SolidColorBrush x:Key="SettingsPlaceholderBrush" Color="#B9C1D4" po:Freeze="False" />
+    <SolidColorBrush x:Key="SettingsChipTextBrush" Color="#EEF1FA" po:Freeze="False" />
+    <SolidColorBrush x:Key="SettingsReleaseSurfaceBrush" Color="#2B2E3B" po:Freeze="False" />
+    <SolidColorBrush x:Key="SettingsReleaseBorderBrush" Color="#373D4F" po:Freeze="False" />
+    <SolidColorBrush x:Key="TopNavCloseBrush" Color="#DDE2F1" po:Freeze="False" />
+    <SolidColorBrush x:Key="SolidActionBrush" Color="#D7DFFF" po:Freeze="False" />
     <SolidColorBrush x:Key="DangerButtonBrush" Color="#48312B" po:Freeze="False" />
-    <SolidColorBrush x:Key="WorkHourButtonBrush" Color="#354E6A" po:Freeze="False" />
-    <SolidColorBrush x:Key="WorkHourButtonPressedBrush" Color="#314762" po:Freeze="False" />
-    <SolidColorBrush x:Key="ConditionButtonBrush" Color="#354E6A" po:Freeze="False" />
-    <SolidColorBrush x:Key="ConditionButtonPressedBrush" Color="#314762" po:Freeze="False" />
-    <SolidColorBrush x:Key="ConditionButtonForegroundBrush" Color="#EFF6FF" po:Freeze="False" />
+    <SolidColorBrush x:Key="WorkHourButtonBrush" Color="#D7DFFF" po:Freeze="False" />
+    <SolidColorBrush x:Key="WorkHourButtonPressedBrush" Color="#B8C7FF" po:Freeze="False" />
+    <SolidColorBrush x:Key="ConditionButtonBrush" Color="#D7DFFF" po:Freeze="False" />
+    <SolidColorBrush x:Key="ConditionButtonPressedBrush" Color="#B8C7FF" po:Freeze="False" />
+    <SolidColorBrush x:Key="ConditionButtonForegroundBrush" Color="#1D2947" po:Freeze="False" />
 </ResourceDictionary>

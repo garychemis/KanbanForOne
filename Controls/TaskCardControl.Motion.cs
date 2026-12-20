@@ -8,6 +8,7 @@ public partial class TaskCardControl
 {
     private static readonly CubicEase EaseOut = new() { EasingMode = EasingMode.EaseOut };
     private const double RestDepth = 2;
+    private const double RestOpacity = .27;
     private bool _hasMotion;
     private bool _raised;
 
@@ -32,12 +33,13 @@ public partial class TaskCardControl
         Transition(LiftTransform, TranslateTransform.YProperty, -lift, duration);
         // Keep the bottom edge anchored to the board while the face rises.
         Transition(PaperDepth, TranslateTransform.YProperty, _pressedHere && motion ? 1 : RestDepth + lift, duration);
+        Transition(PaperSide, OpacityProperty, raised ? .48 : RestOpacity, duration);
         Transition(CardOutline, OpacityProperty, hot && !file ? .78 : 0, duration);
         if (!IsCompact && PriorityTab.Visibility == Visibility.Visible)
         {
-            // Only the paper flexes. Translating the label keeps the fine type crisp.
-            Transition(TabScale, ScaleTransform.ScaleYProperty, raised && motion ? 1.08 : 1, duration);
-            Transition(TabLabelOffset, TranslateTransform.YProperty, raised && motion ? 1 : 0, duration);
+            // Animate the badge behind the bars so the small label stays sharp.
+            Transition(TabScale, ScaleTransform.ScaleXProperty, raised && motion ? 1.06 : 1, duration);
+            Transition(TabScale, ScaleTransform.ScaleYProperty, raised && motion ? 1.09 : 1, duration);
         }
         if (DoneSeal.Visibility == Visibility.Visible)
             SizeSeal(raised && motion ? 1.1 : 1, duration);
@@ -100,12 +102,13 @@ public partial class TaskCardControl
         _hasMotion = false;
         _raised = false;
         SizeSeal(1, 0);
+        Transition(TabScale, ScaleTransform.ScaleXProperty, 1, 0);
         Transition(TabScale, ScaleTransform.ScaleYProperty, 1, 0);
-        Transition(TabLabelOffset, TranslateTransform.YProperty, 0, 0);
         Transition(PressScale, ScaleTransform.ScaleXProperty, 1, 0);
         Transition(PressScale, ScaleTransform.ScaleYProperty, 1, 0);
         Transition(LiftTransform, TranslateTransform.YProperty, 0, 0);
         Transition(PaperDepth, TranslateTransform.YProperty, RestDepth, 0);
+        Transition(PaperSide, OpacityProperty, RestOpacity, 0);
         Transition(CardOutline, OpacityProperty, 0, 0);
         CardBorder.BeginAnimation(OpacityProperty, null);
         LandingRim.BeginAnimation(OpacityProperty, null);

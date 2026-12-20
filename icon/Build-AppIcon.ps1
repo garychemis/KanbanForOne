@@ -1,47 +1,27 @@
-# Run in Windows PowerShell / PowerShell -STA. The optical master below 32 px
-# has wider gutters than the full-size artwork, keeping columns distinct in the tray.
+# Run in Windows PowerShell / PowerShell -STA. Render each size directly from
+# the same paths. Even coordinates in the 32-unit grid keep the 16 px gutters crisp.
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationCore, WindowsBase, PresentationFramework
-$master = Join-Path $PSScriptRoot 'icon-transparent.png'
 [xml]$svg = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'kanban41.svg') -Encoding UTF8 -Raw
-$palette = @{}
-foreach ($definition in $svg.svg.defs.linearGradient) {
-    $brush = [Windows.Media.LinearGradientBrush]::new()
-    $brush.StartPoint = [Windows.Point]::Parse("$($definition.x1),$($definition.y1)")
-    $brush.EndPoint = [Windows.Point]::Parse("$($definition.x2),$($definition.y2)")
-    foreach ($stop in $definition.stop) {
-        $color = [Windows.Media.ColorConverter]::ConvertFromString($stop.'stop-color')
-        $position = [double]::Parse($stop.offset, [Globalization.CultureInfo]::InvariantCulture)
-        $brush.GradientStops.Add([Windows.Media.GradientStop]::new($color, $position))
+$art = [Windows.Media.DrawingGroup]::new()
+$context = $art.Open()
+try {
+    foreach ($part in $svg.svg.path) {
+        $color = [Windows.Media.ColorConverter]::ConvertFromString($part.fill)
+        $context.DrawGeometry([Windows.Media.SolidColorBrush]::new($color), $null, [Windows.Media.Geometry]::Parse($part.d))
     }
-    $palette["url(#$($definition.id))"] = $brush
-}
+} finally { $context.Close() }
+$art.Freeze()
 
 function Get-KanbanFrame([int]$size) {
-    if ($size -le 32) {
-        $visual = [Windows.Media.DrawingVisual]::new()
-        $dc = $visual.RenderOpen()
-        $dc.PushTransform([Windows.Media.ScaleTransform]::new($size / 32.0, $size / 32.0))
-        foreach ($part in $svg.svg.path) {
-            $fill = $palette[$part.fill]
-            if (-not $fill) {
-                $fill = [Windows.Media.SolidColorBrush]::new([Windows.Media.ColorConverter]::ConvertFromString($part.fill))
-            }
-            $dc.DrawGeometry($fill, $null, [Windows.Media.Geometry]::Parse($part.d))
-        }
-        $dc.Pop()
-        $dc.Close()
-        $bitmap = [Windows.Media.Imaging.RenderTargetBitmap]::new($size,$size,96,96,[Windows.Media.PixelFormats]::Pbgra32)
-        $bitmap.Render($visual)
-    } else {
-        $bitmap = [Windows.Media.Imaging.BitmapImage]::new()
-        $bitmap.BeginInit()
-        $bitmap.CacheOption = [Windows.Media.Imaging.BitmapCacheOption]::OnLoad
-        $bitmap.UriSource = [Uri]::new($master, [UriKind]::Absolute)
-        $bitmap.DecodePixelWidth = $size
-        $bitmap.DecodePixelHeight = $size
-        $bitmap.EndInit()
-    }
+    $visual = [Windows.Media.DrawingVisual]::new()
+    $dc = $visual.RenderOpen()
+    $dc.PushTransform([Windows.Media.ScaleTransform]::new($size / 32.0, $size / 32.0))
+    $dc.DrawDrawing($art)
+    $dc.Pop()
+    $dc.Close()
+    $bitmap = [Windows.Media.Imaging.RenderTargetBitmap]::new($size,$size,96,96,[Windows.Media.PixelFormats]::Pbgra32)
+    $bitmap.Render($visual)
     $encoder = [Windows.Media.Imaging.PngBitmapEncoder]::new()
     $encoder.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($bitmap))
     $stream = [IO.MemoryStream]::new()
@@ -51,6 +31,7 @@ function Get-KanbanFrame([int]$size) {
     } finally { $stream.Dispose() }
 }
 
+[IO.File]::WriteAllBytes((Join-Path $PSScriptRoot 'icon-transparent.png'), (Get-KanbanFrame 1024))
 $sizes = @(16,20,24,32,40,48,64,96,128,256)
 $frames = @{}
 foreach ($size in $sizes) { $frames[$size] = Get-KanbanFrame $size }

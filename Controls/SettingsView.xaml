@@ -11,33 +11,65 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="Option" Padding="12,10" CornerRadius="7" BorderThickness="1"
+                        <Border x:Name="Option" Padding="12" CornerRadius="10" BorderThickness="1"
                                 Background="{DynamicResource SurfaceBrush}"
                                 BorderBrush="{DynamicResource BorderBrushSoft}">
-                            <Grid>
+                            <Grid IsHitTestVisible="False">
+                                <Grid.Style>
+                                    <Style TargetType="Grid">
+                                        <Setter Property="DataContext" Value="{Binding DataContext.Light, RelativeSource={RelativeSource TemplatedParent}}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding DataContext.Theme.IsDarkTheme, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="True">
+                                                <Setter Property="DataContext" Value="{Binding DataContext.Dark, RelativeSource={RelativeSource TemplatedParent}}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Grid.Style>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="20" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock x:Name="OptionName" Text="{Binding Name}" FontSize="13"
-                                           MinWidth="56" VerticalAlignment="Center"
-                                           Foreground="{DynamicResource TextPrimaryBrush}" />
-                                <ItemsControl Grid.Column="1" ItemsSource="{Binding Swatches}"
-                                              Margin="12,0" MaxWidth="200" HorizontalAlignment="Stretch"
-                                              Focusable="False" IsHitTestVisible="False">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Border Height="24" Margin="2,0" CornerRadius="4" Background="{Binding}">
-                                                <Border CornerRadius="4" BorderThickness="1" Opacity="0.28"
-                                                        BorderBrush="{DynamicResource ControlBorderBrush}" />
+
+                                <!-- Preview the navigation, work surface and main action in the current mode. -->
+                                <Border x:Name="SampleWindow" Width="100" Height="56" CornerRadius="6" Background="{Binding Canvas}">
+                                    <Grid>
+                                        <Border Background="{Binding Header}" Height="13" VerticalAlignment="Top" CornerRadius="6,6,0,0">
+                                            <Border HorizontalAlignment="Left" Margin="7,0" VerticalAlignment="Center"
+                                                    Width="20" Height="8" CornerRadius="2" Background="{Binding TabSurface}">
+                                                <Border Width="12" Height="2" CornerRadius="1" Background="{Binding TabIcon}" />
                                             </Border>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
+                                        </Border>
+                                        <Border Margin="0,17,6,0" VerticalAlignment="Top" HorizontalAlignment="Right"
+                                                Width="22" Height="6" CornerRadius="2" Background="{Binding Action}" />
+                                        <UniformGrid Rows="1" Margin="4,26,4,4">
+                                            <StackPanel Margin="2,0">
+                                                <Border Background="{Binding Paper}" Height="13" CornerRadius="2" />
+                                                <Border Background="{Binding Paper}" Height="10" Margin="0,3,0,0" CornerRadius="2" />
+                                            </StackPanel>
+                                            <Border Background="{Binding Paper}" Margin="2,0" Height="18" CornerRadius="2" VerticalAlignment="Top" />
+                                            <Border Background="{Binding Paper}" Margin="2,0" Height="10" CornerRadius="2" VerticalAlignment="Top" />
+                                        </UniformGrid>
+                                        <Border CornerRadius="6" BorderThickness="1" Opacity=".25" BorderBrush="{DynamicResource ControlBorderBrush}" />
+                                    </Grid>
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="14,0,4,0">
+                                    <TextBlock x:Name="OptionName" Text="{Binding DataContext.Name, RelativeSource={RelativeSource TemplatedParent}}"
+                                               FontSize="14" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <ItemsControl ItemsSource="{Binding Swatches}" Margin="0,7,0,0" Focusable="False">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Width="18" Height="18" Margin="0,0,4,0">
+                                                    <Ellipse Fill="{Binding}" />
+                                                    <Ellipse Stroke="{DynamicResource TextPrimaryBrush}" Opacity=".12" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
                                 <TextBlock x:Name="Check" Grid.Column="2" Visibility="Hidden"
                                            Text="&#xE73E;" FontFamily="{StaticResource AppIconFontFamily}"
                                            FontSize="15" Foreground="{DynamicResource AccentBrush}"
@@ -236,7 +268,7 @@
                     <StackPanel>
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="配色方案" FontSize="14" FontWeight="SemiBold" />
-                            <TextBlock Text="任务卡统一使用默认环节色，随亮暗模式切换。"
+                            <TextBlock Text="预览跟随亮暗模式切换。六套方案共用任务环节色。"
                                        Margin="14,0,0,0" VerticalAlignment="Center" FontSize="12"
                                        Foreground="{DynamicResource TextSecondaryBrush}" />
                         </StackPanel>

@@ -127,8 +127,11 @@ public sealed class ThemePreferenceStoreTests : IDisposable
         Assert.Distinct(options.Select(option => option.Name));
         Assert.All(options, option =>
         {
-            Assert.NotEmpty(option.Swatches);
-            Assert.All(option.Swatches, swatch => Assert.Matches("^#[A-Fa-f0-9]{6}$", swatch));
+            foreach (var preview in new[] { option.Light, option.Dark })
+            {
+                Assert.Equal(5, preview.Swatches.Length);
+                Assert.All(preview.Swatches, swatch => Assert.Matches("^#[A-Fa-f0-9]{6}$", swatch));
+            }
         });
         Assert.Equal(ReadPalette(AppTheme.Light).Keys.Order(), ReadPalette(AppTheme.Dark).Keys.Order());
     }
@@ -143,7 +146,8 @@ public sealed class ThemePreferenceStoreTests : IDisposable
             key.StartsWith("BlockedCard", StringComparison.Ordinal) ||
             key.StartsWith("Segment", StringComparison.Ordinal) ||
             key == "PriorityMediumBrush");
-        var swatches = ThemePalettes.Options.Single(option => option.Id == ColorScheme.Workflow).Swatches;
+        var option = ThemePalettes.Options.Single(option => option.Id == ColorScheme.Workflow);
+        var swatches = (theme == AppTheme.Dark ? option.Dark : option.Light).Swatches;
         string[] phases = ["Todo", "Doing", "Blocked", "Done"];
         for (var i = 0; i < phases.Length; i++)
         {
@@ -157,8 +161,34 @@ public sealed class ThemePreferenceStoreTests : IDisposable
                 Assert.Equal(palette[$"Task{phase}BorderBrush"], palette[segment + "Border" + type]);
                 Assert.Equal(palette[face + "AccentBrush"], palette[segment + label + type]);
             }
-            if (theme == AppTheme.Light)
-                Assert.Equal((Color)ColorConverter.ConvertFromString(swatches[i]), palette[face + "BackgroundBrush"]);
+            Assert.Equal((Color)ColorConverter.ConvertFromString(swatches[i]), palette[face + "BackgroundBrush"]);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Appearances))]
+    public void Settings_previews_match_rendered_scheme_colors(AppTheme theme, ColorScheme scheme)
+    {
+        var palette = ReadPalette(theme);
+        foreach (var (key, color) in ThemePalettes.Overrides(scheme, theme))
+            palette[key] = color;
+        var option = ThemePalettes.Options.Single(item => item.Id == scheme);
+        var preview = theme == AppTheme.Dark ? option.Dark : option.Light;
+        void Matches(string key, string hex) =>
+            Assert.Equal(palette[key], (Color)ColorConverter.ConvertFromString(hex));
+        Matches("TopNavBackgroundBrush", preview.Header);
+        Matches("MainContentBackgroundBrush", preview.Canvas);
+        Matches("SurfaceBrush", preview.Paper);
+        Matches("TopNavSelectedBrush", preview.TabSurface);
+        Matches("ActiveLineBrush", preview.TabIcon);
+        Matches("PrimaryButtonBrush", preview.Action);
+        Matches("NoteCardBackgroundBrush", preview.Swatches[4]);
+        if (scheme != ColorScheme.Workflow)
+        {
+            Matches("TopNavBackgroundBrush", preview.Swatches[0]);
+            Matches("AccentBrush", preview.Swatches[1]);
+            Matches("ActiveLineBrush", preview.Swatches[2]);
+            Matches("PrimaryButtonBrush", preview.Swatches[3]);
         }
     }
 
@@ -201,12 +231,12 @@ public sealed class ThemePreferenceStoreTests : IDisposable
             palette[key] = color;
         }
 
-        void Check(string foreground, string background)
+        void Check(string foreground, string background, double minimum = 4.5)
         {
             var a = Luminance(palette[foreground]);
             var b = Luminance(palette[background]);
             var ratio = (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
-            Assert.True(ratio >= 4.5, $"{scheme}/{theme} {foreground} on {background} = {ratio:F2}:1");
+            Assert.True(ratio >= minimum, $"{scheme}/{theme} {foreground} on {background} = {ratio:F2}:1");
         }
         Check("TextPrimaryBrush", "SurfaceBrush");
         Check("TextSecondaryBrush", "SurfaceBrush");
@@ -220,6 +250,27 @@ public sealed class ThemePreferenceStoreTests : IDisposable
         Check("AccentBrush", "FilterSelectedBrush");
         Check("TopNavTextBrush", "TopNavBackgroundBrush");
         Check("TopNavActiveBrush", "TopNavBackgroundBrush");
+        Check("TopNavTextBrush", "TopNavHoverBrush");
+        Check("TopNavActiveBrush", "TopNavHoverBrush");
+        Check("TopNavActiveBrush", "TopNavSelectedBrush");
+        Check("ActiveLineBrush", "TopNavSelectedBrush", 3);
+        Check("ActiveLineBrush", "TopNavBackgroundBrush", 3);
+        Assert.NotEqual(palette["TopNavBackgroundBrush"], palette["TopNavSelectedBrush"]);
+        Assert.NotEqual(palette["TopNavHoverBrush"], palette["TopNavSelectedBrush"]);
+        Check("TextPrimaryBrush", "SpotlightActionHoverBrush");
+        Check("TextSecondaryBrush", "SpotlightActionHoverBrush");
+        Check("TextPrimaryBrush", "SpotlightActionPressedBrush");
+        Check("TextSecondaryBrush", "SpotlightActionPressedBrush");
+        Check("SettingsHintTextBrush", "SettingsHintSurfaceBrush");
+        Check("MarkdownLinkBrush", "EditorSurfaceBrush");
+        Check("ArchiveModuleTextBrush", "ArchiveModuleTintBrush");
+        foreach (var prefix in new[] { "", "Received" })
+        {
+            Check(prefix + "ConditionButtonForegroundBrush", prefix + "ConditionButtonBrush");
+            Check(prefix + "ConditionButtonForegroundBrush", prefix + "ConditionButtonPressedBrush");
+            Check(prefix + "DesignConditionModuleTextBrush", prefix + "DesignConditionModuleTintBrush");
+            Check(prefix + "DesignConditionModuleTextBrush", prefix + "DesignConditionModuleHoverBrush");
+        }
         Check("OnAccentBrush", "PrimaryButtonBrush");
         Check("OnAccentBrush", "ButtonHoverBrush");
         Check("OnAccentBrush", "ButtonPressedBrush");
@@ -245,6 +296,10 @@ public sealed class ThemePreferenceStoreTests : IDisposable
         Check("TaskDoingTitleBrush", "TaskDoingBackgroundBrush");
         Check("TaskBlockedTitleBrush", "BlockedCardBackgroundBrush");
         Check("TaskDoneTitleBrush", "TaskDoneBackgroundBrush");
+        Check("TaskTodoAccentBrush", "TaskTodoTagBackgroundBrush");
+        Check("TaskDoingAccentBrush", "TaskDoingTagBackgroundBrush");
+        Check("BlockedCardTextBrush", "TaskBlockedTagBackgroundBrush");
+        Check("DangerBrush", "TaskLateWash");
         Check("TaskCardPrimaryBrush", "TaskTodoTabBrush");
         Check("TaskCardPrimaryBrush", "TaskDoingTabBrush");
         Check("TaskCardPrimaryBrush", "TaskBlockedTabBrush");

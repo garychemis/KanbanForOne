@@ -68,6 +68,7 @@ internal static class CardHoverAssertions
 
         VerifyActiveTaskCards();
         VerifyTaskCardLayout();
+        VerifyResponsiveMetadata();
         VerifyMetadataChanges();
         VerifyCalendarCards();
         VerifyCalendarMonthLayout();
@@ -272,6 +273,54 @@ internal static class CardHoverAssertions
         card.IsCompact = true;
         Layout(card, 196);
         Assert.True(Bounds("TaskTitle").Right < Bounds("InlineRestoreButton").Left);
+    }
+
+    private static void VerifyResponsiveMetadata()
+    {
+        var task = new TaskItem { Title = "设备清单", Status = TaskStatus.Doing };
+        var card = new TaskCardControl { DataContext = task, UseLayoutRounding = true };
+        FrameworkElement Part(string name) => (FrameworkElement)card.FindName(name);
+        Rect Bounds(string name) => Part(name).TransformToAncestor(card).TransformBounds(new Rect(Part(name).RenderSize));
+
+        Layout(card);
+        Assert.False(HasVisibleAncestors(Part("Metadata")));
+        var titleOnlyHeight = card.DesiredSize.Height;
+        task.Attachments.Add(new AttachmentItem { OriginalFileName = "清单.xlsx" });
+        Layout(card);
+        Assert.Equal(titleOnlyHeight, card.DesiredSize.Height);
+        Assert.True(Bounds("TaskTitle").Right < Bounds("AttachmentLabel").Left);
+        Assert.True(Bounds("AttachmentLabel").Right < Bounds("PriorityTab").Left);
+
+        task.EndDate = DateTime.Today;
+        task.TagsDisplay = "泵房, 设计, 审核";
+        foreach (var width in new[] { 360, 196, 360 })
+        {
+            Layout(card, width);
+            var tags = Bounds("TagMetadata");
+            var date = Bounds("DateMetadata");
+            Assert.True(Bounds("TaskTitle").Bottom < tags.Top);
+            Assert.True(date.Right < Bounds("AttachmentLabel").Left);
+            if (width == 196)
+                Assert.True(tags.Bottom < date.Top);
+            else
+                Assert.True(tags.Right < date.Left && date.Top < tags.Bottom);
+        }
+
+        card.IsCompact = true;
+        Layout(card, 196);
+        Assert.True(Bounds("AttachmentLabel").Right < Bounds("PriorityTab").Left);
+        Assert.True(Bounds("TaskTitle").Right < Bounds("InlineRestoreButton").Left);
+        task.Status = TaskStatus.Done;
+        task.Description = "已向现场提交";
+        Layout(card, 196);
+        Assert.False(HasVisibleAncestors(Part("PreviewChevron")));
+        card.IsCompact = false;
+        Layout(card);
+        Assert.True(HasVisibleAncestors(Part("PreviewChevron")));
+        Assert.True(Bounds("TaskTitle").Right < Bounds("PreviewChevron").Left);
+        task.Description = "";
+        Layout(card);
+        Assert.False(HasVisibleAncestors(Part("PreviewChevron")));
     }
 
     private static void VerifyMetadataChanges()
