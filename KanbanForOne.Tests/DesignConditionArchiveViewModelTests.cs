@@ -13,6 +13,99 @@ namespace KanbanForOne.Tests;
 public sealed class DesignConditionArchiveViewModelTests
 {
     [Fact]
+    public async Task Drawing_tab_edits_filters_exports_and_resets_without_touching_condition_archives()
+    {
+        using var context = await TestContext.CreateAsync();
+        var module = context.ViewModel;
+        var vm = module.Drawings;
+        var repository = new DrawingRecordRepository(context.Database);
+        var date = new DateTime(2026, 12, 20);
+        await context.Repository.UpsertAsync(Entry(DesignConditionArchiveKind.Issued, "P2", date));
+        await module.EnsureLoadedAsync();
+        Assert.Equal(0, module.SelectedArchiveTabIndex);
+        Assert.Same(vm, module.ActiveSection);
+        Assert.Empty(vm.Entries);
+        Assert.False(vm.ExportCommand.CanExecute(null));
+        context.Dialogs.OnDrawings = editor =>
+        {
+            Assert.Contains("P2", editor.Projects);
+            editor.ProjectNumber = "p2";
+            editor.Discipline = "管道";
+            editor.Responsibility = "校核";
+            editor.DrawingRows[0].DrawingSize = "A1";
+            editor.DrawingRows[0].DrawingCountText = "2";
+            var extra = editor.AddDrawingRow();
+            extra.DrawingSize = "A4";
+            extra.DrawingCountText = "3";
+            return editor.TrySave();
+        };
+        await ExecuteAsync(vm.NewCommand);
+        var saved = Assert.Single(vm.Entries);
+        Assert.Equal(5, vm.TotalDrawingCount);
+        Assert.Equal(2.375m, vm.TotalFoldedA1);
+        await repository.SaveAsync(saved with { Id = Guid.NewGuid(), Responsibility = "审核" });
+        await repository.SaveAsync(saved with { Id = Guid.NewGuid(), ProjectNumber = "P10" });
+        await module.ReloadAsync();
+        Assert.Equal(3, vm.RecordCount);
+        Assert.Equal(new[] { "", "P2", "P10" }, vm.ProjectOptions);
+        vm.SelectedProject = "P2";
+        vm.SelectedResponsibility = "校核";
+        vm.SelectedDiscipline = "管道";
+        vm.Keyword = "a4";
+        vm.SetViewCommand.Execute("Summary");
+        Assert.Equal(saved.Id, Assert.Single(vm.Entries).Id);
+        Assert.Equal(2.375m, Assert.Single(vm.SummaryItems).FoldedA1);
+        module.SelectedArchiveTabIndex = 1;
+        Assert.Single(module.Entries);
+        module.Keyword = "设备";
+        module.SelectedArchiveTabIndex = 2;
+        Assert.Empty(module.Entries);
+        module.SelectedArchiveTabIndex = 0;
+        Assert.True(vm.ShowSummary);
+        Assert.Equal("校核", vm.SelectedResponsibility);
+        Assert.Single(vm.Entries);
+
+        var path = Path.Combine(context.Root, "filtered.xlsx");
+        context.FilePickers.SavePath = path;
+        await ExecuteAsync(vm.ExportCommand);
+        using (var workbook = new ClosedXML.Excel.XLWorkbook(path))
+        {
+            var sheet = workbook.Worksheet("图纸量汇总");
+            Assert.Equal("校核", sheet.Cell(2, 3).GetString());
+            Assert.Equal("总计", sheet.Cell(3, 1).GetString());
+            Assert.Equal(2.375m, sheet.Cell(3, 6).GetValue<decimal>());
+            Assert.Equal(3, workbook.Worksheet("图纸量明细").LastRowUsed()!.RowNumber());
+        }
+
+        vm.SetViewCommand.Execute("List");
+        context.Dialogs.OnDrawings = editor =>
+        {
+            editor.DrawingRows[0].DrawingCountText = "5";
+            return editor.TrySave();
+        };
+        await ExecuteAsync(vm.OpenCommand, Assert.Single(vm.Entries));
+        Assert.Equal(8, vm.TotalDrawingCount);
+        var updated = Assert.Single(vm.Entries);
+        Assert.Equal(saved.Id, updated.Id);
+        context.Dialogs.OnDrawings = editor => editor.RequestDelete();
+        await ExecuteAsync(vm.OpenCommand, updated);
+        Assert.Single(vm.Entries);
+        context.Dialogs.ConfirmDelete = true;
+        await ExecuteAsync(vm.OpenCommand, updated);
+        Assert.Empty(vm.Entries);
+        Assert.False(vm.ExportCommand.CanExecute(null));
+        vm.ClearFiltersCommand.Execute(null);
+        Assert.Equal(2, vm.Entries.Count);
+        Assert.Single(await context.Repository.GetAllAsync());
+        module.NotifyDataReset();
+        Assert.Empty(vm.Entries);
+        Assert.Empty(vm.SummaryItems);
+        Assert.False(vm.ExportCommand.CanExecute(null));
+        await module.EnsureLoadedAsync();
+        Assert.Equal(2, vm.Entries.Count);
+    }
+
+    [Fact]
     public void Received_editor_preserves_kind_and_both_dates_when_opened_from_another_tab()
     {
         var source = Entry(DesignConditionArchiveKind.Received, "R100", new DateTime(2026, 9, 25), new DateTime(2026, 10, 1));
@@ -86,7 +179,7 @@ public sealed class DesignConditionArchiveViewModelTests
         vm.IssuedStartDate = date;
         vm.SetViewCommand.Execute("Summary");
 
-        vm.SelectedArchiveTabIndex = 1;
+        vm.SelectedArchiveTabIndex = 2;
         Assert.True(vm.IsReceivedArchive);
         Assert.Equal("条件提出人", vm.ReceiverLabel);
         Assert.Contains("条件提出人", vm.KeywordHelpText);
@@ -105,7 +198,7 @@ public sealed class DesignConditionArchiveViewModelTests
         vm.IssuedEndDate = date;
         Assert.Single(vm.Entries); // 接受日期命中，提出日期在范围外。
 
-        vm.SelectedArchiveTabIndex = 0;
+        vm.SelectedArchiveTabIndex = 1;
         Assert.Equal("接收人", vm.ReceiverLabel);
         Assert.Contains("接收人", vm.KeywordHelpText);
         Assert.True(vm.ShowSummary);
@@ -130,7 +223,7 @@ public sealed class DesignConditionArchiveViewModelTests
         var issuedDate = new DateTime(2026, 9, 25);
         var receivedDate = new DateTime(2026, 10, 1);
         await context.Repository.UpsertAsync(Entry(DesignConditionArchiveKind.Received, "R100", issuedDate, receivedDate));
-        context.ViewModel.SelectedArchiveTabIndex = 1;
+        context.ViewModel.SelectedArchiveTabIndex = 2;
         var calendar = new DesignConditionCalendarSectionViewModel(context.ViewModel, new NotificationService());
         await calendar.InitializeAsync(issuedDate, receivedDate, receivedDate);
         Assert.True(Assert.Single(calendar.SelectedEntries).IsReceived);
@@ -152,11 +245,11 @@ public sealed class DesignConditionArchiveViewModelTests
         var source = Entry(DesignConditionArchiveKind.Received, "R100", new DateTime(2026, 9, 25), new DateTime(2026, 10, 1));
         await context.Repository.UpsertAsync(source);
         await context.ViewModel.EnsureLoadedAsync();
-        context.ViewModel.SelectedArchiveTabIndex = 1;
+        context.ViewModel.SelectedArchiveTabIndex = 2;
         await ExecuteAsync(context.ViewModel.NewCommand);
         Assert.True(context.Dialogs.LastEditor?.IsReceived);
 
-        context.ViewModel.SelectedArchiveTabIndex = 0;
+        context.ViewModel.SelectedArchiveTabIndex = 1;
         context.Dialogs.OnEdit = editor =>
         {
             editor.ReceivedDate = new DateTime(2026, 10, 3);
@@ -375,6 +468,7 @@ public sealed class DesignConditionArchiveViewModelTests
     private sealed class TestContext : IDisposable
     {
         private readonly string _root = Path.Combine(Path.GetTempPath(), "KanbanForOne.ArchiveVm.Tests", Guid.NewGuid().ToString("N"));
+        public string Root => _root;
         public DesignConditionDatabaseService Database { get; }
         public DesignConditionRepository Repository { get; }
         public ControlledDesignConditionRepository ControlledRepository { get; }
@@ -390,7 +484,7 @@ public sealed class DesignConditionArchiveViewModelTests
             ControlledRepository = new ControlledDesignConditionRepository(Repository);
             ViewModel = new DesignConditionViewModel(Database, ControlledRepository, new DesignConditionAttachmentStorageService(paths),
                 new DesignConditionOptionRepository(Database), new DesignConditionExportService(), new DesignConditionOperationCoordinator(),
-                new NotificationService(), Dialogs, FilePickers);
+                new NotificationService(), Dialogs, FilePickers, new DrawingRecordRepository(Database), new DrawingRecordExportService());
         }
 
         public static async Task<TestContext> CreateAsync()
@@ -409,6 +503,8 @@ public sealed class DesignConditionArchiveViewModelTests
 
     private sealed class RecordingDialogs : IDialogService
     {
+        public Func<DrawingRecordEditorViewModel, bool>? OnDrawings { get; set; }
+        public bool ShowDrawingRecordEditor(DrawingRecordEditorViewModel editor) => OnDrawings?.Invoke(editor) ?? false;
         public DesignConditionEditorViewModel? LastEditor { get; private set; }
         public Func<DesignConditionEditorViewModel, DesignConditionEditorAction>? OnEdit { get; set; }
         public DesignConditionEditorAction ShowDesignConditionEditor(DesignConditionEditorViewModel editor, DesignConditionAttachmentStorageService storage)
@@ -416,7 +512,8 @@ public sealed class DesignConditionArchiveViewModelTests
             LastEditor = editor;
             return OnEdit?.Invoke(editor) ?? DesignConditionEditorAction.None;
         }
-        public bool Confirm(string title, string message, string confirmText) => false;
+        public bool ConfirmDelete { get; set; }
+        public bool Confirm(string title, string message, string confirmText) => ConfirmDelete;
         public ArchiveSectionDialogResult? PickArchiveSection(IEnumerable<ArchiveSection> sections, ArchiveSection defaultSection) => null;
         public ArchiveSectionDialogResult? PickExistingArchiveSection(IEnumerable<ArchiveSection> sections, ArchiveSection? selectedSection) => null;
         public WorkHourEntryDialogResult? EditWorkHourEntry(WorkHourEntry? entry, DateTime defaultDate, IReadOnlyList<string> disciplines, IReadOnlyList<string> workActivities) => null;
@@ -425,12 +522,13 @@ public sealed class DesignConditionArchiveViewModelTests
     private sealed class CancelFilePickers : IFilePickerService
     {
         public int SaveCallCount { get; private set; }
+        public string? SavePath { get; set; }
         public string? PickOpenFile(string title, string initialDirectory, string filter) => null;
         public IReadOnlyList<string> PickOpenFiles(string title, string initialDirectory, string filter) => [];
         public string? PickSaveFile(string title, string defaultFileName, string filter, string defaultExtension)
         {
             SaveCallCount++;
-            return null;
+            return SavePath;
         }
     }
 

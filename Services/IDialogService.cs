@@ -25,4 +25,6 @@ public interface IDialogService
 
     /// <summary>设计条件编辑器对话框，返回用户动作。</summary>
     DesignConditionEditorAction ShowDesignConditionEditor(DesignConditionEditorViewModel editor, DesignConditionAttachmentStorageService storage);
+
+    bool ShowDrawingRecordEditor(DrawingRecordEditorViewModel editor);
 }

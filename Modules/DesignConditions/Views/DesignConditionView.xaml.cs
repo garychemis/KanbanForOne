@@ -21,19 +21,26 @@ public partial class DesignConditionView : UserControl
     {
         if (e.ChangedButton != MouseButton.Left || sender is not DataGrid grid ||
             e.OriginalSource is not DependencyObject source ||
-            ItemsControl.ContainerFromElement(grid, source) is not DataGridRow { Item: DesignConditionEntry entry }) return;
-        if (DataContext is DesignConditionViewModel viewModel && viewModel.OpenCommand.CanExecute(entry))
-        {
-            e.Handled = true;
-            viewModel.OpenCommand.Execute(entry);
-        }
+            ItemsControl.ContainerFromElement(grid, source) is not DataGridRow row) return;
+        OpenRow(grid, row.Item, e);
     }
 
     private void OnListPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Enter || sender is not DataGrid { SelectedItem: DesignConditionEntry entry } ||
-            DataContext is not DesignConditionViewModel viewModel || !viewModel.OpenCommand.CanExecute(entry)) return;
+        if (e.Key == Key.Enter && sender is DataGrid { SelectedItem: { } entry } grid)
+            OpenRow(grid, entry, e);
+    }
+
+    private static void OpenRow(DataGrid grid, object entry, RoutedEventArgs e)
+    {
+        var command = (grid.DataContext, entry) switch
+        {
+            (DesignConditionViewModel conditions, DesignConditionEntry) => conditions.OpenCommand,
+            (DrawingRecordsViewModel drawings, DrawingRecord) => drawings.OpenCommand,
+            _ => null
+        };
+        if (command?.CanExecute(entry) != true) return;
         e.Handled = true;
-        viewModel.OpenCommand.Execute(entry);
+        command.Execute(entry);
     }
 }

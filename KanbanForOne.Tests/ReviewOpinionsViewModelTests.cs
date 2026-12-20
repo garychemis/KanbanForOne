@@ -320,6 +320,7 @@ public sealed class ReviewOpinionsViewModelTests : IAsyncLifetime
 
     private sealed class ConfirmDialogs : IDialogService
     {
+        public bool ShowDrawingRecordEditor(DrawingRecordEditorViewModel editor) => false;
         public bool Accept { get; set; }
         public bool Confirm(string title, string message, string confirmText) => Accept;
         public ArchiveSectionDialogResult? PickArchiveSection(IEnumerable<ArchiveSection> sections, ArchiveSection defaultSection) => null;

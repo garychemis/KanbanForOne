@@ -199,7 +199,7 @@
                     <Button Content="备忘录" Tag="{StaticResource NotesIcon}" CommandParameter="Notes" Style="{StaticResource PageTab}" />
                     <Button Content="日历" Tag="{StaticResource CalendarIcon}" CommandParameter="Calendar" Style="{StaticResource PageTab}" />
                     <Button Content="人工时汇总" Tag="{StaticResource ClockIcon}" CommandParameter="WorkHourSummary" Style="{StaticResource PageTab}" />
-                    <Button Content="设计条件归档" Tag="{StaticResource FolderIcon}" CommandParameter="DesignConditions" Style="{StaticResource PageTab}" />
+                    <Button Content="设计文件记录" Tag="{StaticResource FolderIcon}" CommandParameter="DesignConditions" Style="{StaticResource PageTab}" />
                     <Button Content="校核/审核意见" Tag="{StaticResource ReviewIcon}" CommandParameter="ReviewOpinions" Style="{StaticResource PageTab}" />
                 </StackPanel>
                 <Border x:Name="Notice" Background="{DynamicResource SelectedBackgroundBrush}" CornerRadius="6" Padding="8,5"

@@ -2,6 +2,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Text.Json;
 using KanbanForOne.Modules.DesignConditions.Data;
+using KanbanForOne.Modules.DesignConditions.Repositories;
 using Microsoft.Data.Sqlite;
 
 namespace KanbanForOne.Modules.DesignConditions.Services;
@@ -322,6 +323,8 @@ public sealed class DesignConditionBackupService
             if (Convert.ToInt64(archiveData.ExecuteScalar()) != 0)
                 throw new InvalidDataException("设计条件备份数据库包含无效归档类型或接受日期。");
         }
+        if (expectedVersion >= 5)
+            DrawingRecordRepository.ValidateSnapshot(connection);
     }
 
     private List<Exception> RollbackRestore(string oldDatabase, string oldAttachments, bool databaseMoved, bool attachmentsMoved, bool replacementInstalled)

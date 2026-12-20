@@ -109,17 +109,17 @@
         <Setter Property="Foreground" Value="{DynamicResource ConditionPrimaryTextBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource ConditionFieldBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" /><Setter Property="IsTextSearchEnabled" Value="True" /><Setter Property="StaysOpenOnEdit" Value="True" />
         <Setter Property="ItemContainerStyle" Value="{StaticResource ConditionComboBoxItemStyle}" />
+        <Setter Property="ItemTemplate">
+            <Setter.Value><DataTemplate><TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" /></DataTemplate></Setter.Value>
+        </Setter>
         <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBox">
             <Grid SnapsToDevicePixels="True">
                 <Border x:Name="InputBackground" Background="{TemplateBinding Background}" CornerRadius="6" />
                 <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="36" /></Grid.ColumnDefinitions>
                     <!-- 所有选项都是字符串；直接读取选中项，避免切换归档选项/主题后的 SelectionBoxItem 缓存显示为空。 -->
                     <ContentPresenter x:Name="ContentSite" Margin="11,0,4,0" VerticalAlignment="Center"
-                                      Content="{Binding SelectedItem, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}" IsHitTestVisible="False">
-                        <ContentPresenter.ContentTemplate>
-                            <DataTemplate><TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" /></DataTemplate>
-                        </ContentPresenter.ContentTemplate>
-                    </ContentPresenter>
+                                      Content="{Binding SelectedItem, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}"
+                                      ContentTemplate="{TemplateBinding ItemTemplate}" IsHitTestVisible="False" />
                     <TextBox x:Name="PART_EditableTextBox" Margin="11,0,4,0" Padding="0" VerticalContentAlignment="Center" Background="Transparent" BorderThickness="0"
                              Foreground="{TemplateBinding Foreground}" CaretBrush="{DynamicResource ConditionPrimaryTextBrush}" Style="{x:Null}" Visibility="Hidden" />
                     <ToggleButton Grid.Column="1" IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" Style="{StaticResource ConditionComboBoxToggleStyle}" />

@@ -1178,13 +1178,19 @@ public sealed class UiSmokeTests
     {
         vm.SearchText = string.Empty;
         vm.ChangeFilterCommand.Execute("DesignConditions");
-        WaitUntil(() => IsVisibleText(designConditionView, "设计条件归档"));
-        Assert.True(IsVisibleText(designConditionView, vm.DesignConditions.NewConditionLabel), "设计条件页面应提供创建入口");
+        WaitUntil(() => IsVisibleText(designConditionView, "设计文件记录"));
+        Assert.True(IsVisibleText(designConditionView, "图纸量记录"));
+        Assert.True(IsVisibleText(designConditionView, "新增图纸量记录"));
         Assert.True(IsVisibleText(designConditionView, "提出设计条件归档"));
         Assert.True(IsVisibleText(designConditionView, "接受设计条件存档"));
         var archiveTabs = FindVisualChild<TabControl>(designConditionView);
         Assert.NotNull(archiveTabs);
-        Assert.Equal(2, archiveTabs.Items.Count);
+        Assert.Equal(3, archiveTabs.Items.Count);
+        Assert.Equal(0, archiveTabs.SelectedIndex);
+        VerifyDrawingRecords(vm, designConditionView, archiveTabs);
+        archiveTabs.SelectedIndex = 1;
+        DoEvents();
+        Assert.True(IsVisibleText(designConditionView, vm.DesignConditions.NewConditionLabel), "设计条件页面应提供创建入口");
         Assert.True(IsVisibleText(designConditionView, "图纸量汇总"), "设计条件页面应提供汇总入口");
 
         var repository = App.Services.GetRequiredService<DesignConditionRepository>();
@@ -1225,7 +1231,7 @@ public sealed class UiSmokeTests
         vm.DesignConditions.SelectedProject = "UI100";
         vm.DesignConditions.Keyword = "日历";
         DoEvents();
-        archiveTabs.SelectedIndex = 1;
+        archiveTabs.SelectedIndex = 2;
         DoEvents();
         Assert.Equal(DesignConditionArchiveKind.Received, vm.DesignConditions.SelectedArchiveKind);
         Assert.Equal(string.Empty, vm.DesignConditions.SelectedProject);
@@ -1235,7 +1241,7 @@ public sealed class UiSmokeTests
         Assert.Equal(2, vm.DesignConditions.TotalDrawingCount);
         vm.DesignConditions.SelectedProject = "UI200";
         DoEvents();
-        archiveTabs.SelectedIndex = 0;
+        archiveTabs.SelectedIndex = 1;
         DoEvents();
         Assert.Equal(DesignConditionArchiveKind.Issued, vm.DesignConditions.SelectedArchiveKind);
         Assert.Equal("UI100", vm.DesignConditions.SelectedProject);
@@ -1253,6 +1259,110 @@ public sealed class UiSmokeTests
         WaitUntil(() => IsVisibleText(calendarView, received.ConditionName));
         Assert.True(IsVisibleText(calendarView, "接受"));
         WaitForTask(vm.Calendar.DesignConditions.LoadSelectedDateAsync(DateTime.Today));
+    }
+
+    private static void VerifyDrawingRecords(MainWindowViewModel main, DesignConditionView view, TabControl tabs)
+    {
+        var window = Window.GetWindow(view);
+        var vm = main.DesignConditions.Drawings;
+        var create = (Button)view.FindName("CreateRecord");
+        var export = (Button)view.FindName("ExportRecords");
+        var grid = (DataGrid)view.FindName("DrawingTable");
+        WaitUntil(() => create.IsEnabled);
+        App.Services.GetRequiredService<NotificationService>().Notify(string.Empty);
+        Assert.Same(vm.NewCommand, create.Command);
+        Assert.Same(vm.ExportCommand, export.Command);
+        Assert.False(export.IsEnabled);
+        Assert.True(IsVisibleText(view, "暂无图纸量记录"));
+        SavePreview(window, "Drawings-empty");
+
+        var editor = new DrawingRecordEditorViewModel(null, [], []);
+        var dialog = new DrawingRecordEditorDialog(editor) { Owner = window };
+        Exception? failure = null;
+        dialog.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, () =>
+        {
+            try
+            {
+                var project = (ComboBox)dialog.FindName("ProjectInput");
+                var discipline = (ComboBox)dialog.FindName("DisciplineInput");
+                var role = (ListBox)dialog.FindName("ResponsibilityInput");
+                project.SetCurrentValue(ComboBox.TextProperty, "P-2026-018");
+                discipline.SetCurrentValue(ComboBox.TextProperty, "管道");
+                Assert.Equal(4, role.Items.Count);
+                role.SetCurrentValue(Selector.SelectedItemProperty, "校核");
+                var specs = (DrawingSpecificationEditor)dialog.FindName("Specifications");
+                var rows = (DataGrid)specs.FindName("DrawingGrid");
+                var size = FindVisualChildren<ComboBox>(rows).Single(c => c.IsVisible);
+                var quantity = FindVisualChildren<TextBox>(rows).Single(c => c.IsVisible);
+                size.SetCurrentValue(Selector.SelectedItemProperty, "A1");
+                quantity.SetCurrentValue(TextBox.TextProperty, "8");
+                Assert.Equal(8, editor.TotalDrawingCount);
+                var extra = editor.AddDrawingRow();
+                extra.DrawingSize = "A3";
+                extra.DrawingCountText = "5";
+                DoEvents();
+                Assert.Equal(9.25m, editor.TotalFoldedA1);
+                Assert.True(dialog.ActualHeight <= 720);
+                SavePreview(dialog, "Drawings-editor");
+                ((Button)dialog.FindName("SaveButton")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            }
+            catch (Exception ex) { failure = ex; }
+            finally { if (dialog.IsVisible) dialog.Close(); }
+        });
+        var saved = dialog.ShowDialog();
+        if (failure is not null) throw new Exception("图纸量弹窗验证失败", failure);
+        Assert.True(saved, editor.ValidationMessage);
+        var first = Assert.IsType<DrawingRecord>(editor.Result);
+        Assert.Equal("校核", first.Responsibility);
+        var repo = App.Services.GetRequiredService<DrawingRecordRepository>();
+        WaitForTask(repo.SaveAsync(first));
+        WaitForTask(repo.SaveAsync(first with { Id = Guid.NewGuid(), DrawingSpecifications = [new("A0", 2)] }));
+        WaitForTask(repo.SaveAsync(first with { Id = Guid.NewGuid(), Responsibility = "设计", DrawingSpecifications = [new("A1", 12)] }));
+        WaitForTask(repo.SaveAsync(first with { Id = Guid.NewGuid(), Responsibility = "审核", Discipline = "设备", DrawingSpecifications = [new("A2", 7)] }));
+        WaitForTask(repo.SaveAsync(first with { Id = Guid.NewGuid(), Responsibility = "审定", ProjectNumber = "P-2026-022", DrawingSpecifications = [new("A1+0.25", 3)] }));
+        WaitForTask(main.DesignConditions.ReloadAsync());
+        WaitUntil(() => grid.IsVisible && grid.Items.Count == 5 && export.IsEnabled);
+        DoEvents();
+        SavePreview(window, "Drawings-list");
+        Assert.True(IsVisibleText(grid, "编辑"));
+        var filter = (ComboBox)view.FindName("DrawingRole");
+        Assert.True(IsVisibleText(filter, "全部"));
+        filter.SetCurrentValue(Selector.SelectedItemProperty, "校核");
+        DoEvents();
+        Assert.Equal(2, grid.Items.Count);
+        Assert.Equal(13.25m, vm.TotalFoldedA1);
+        var summary = (RadioButton)view.FindName("ShowTotals");
+        summary.Command.Execute(summary.CommandParameter);
+        WaitUntil(() => grid.Items.Count == 1);
+        Assert.Equal(2, Assert.IsType<DrawingRecordSummary>(grid.Items[0]).RecordCount);
+        tabs.SelectedIndex = 2;
+        DoEvents();
+        Assert.NotSame(vm.ExportCommand, export.Command);
+        tabs.SelectedIndex = 0;
+        DoEvents();
+        Assert.True(summary.IsChecked);
+        Assert.Equal("校核", filter.SelectedItem);
+        vm.ClearFiltersCommand.Execute(null);
+        DoEvents();
+        Assert.Equal(4, grid.Items.Count);
+        SavePreview(window, "Drawings-summary");
+        Assert.True(IsVisibleText(grid, "记录数"));
+        var directory = Environment.GetEnvironmentVariable("KANBAN_UI_PREVIEW_DIR");
+        if (!string.IsNullOrWhiteSpace(directory))
+            WaitForTask(App.Services.GetRequiredService<DrawingRecordExportService>()
+                .ExportAsync(Path.Combine(directory, "Drawings-sample.xlsx"), vm.Entries));
+        main.Settings.Theme.SetTheme(AppTheme.Dark, persist: false);
+        window.Width = 1100;
+        window.Height = 720;
+        DoEvents();
+        Assert.True(grid.Columns.Sum(column => column.ActualWidth) <= grid.ActualWidth + 1);
+        Assert.NotNull(grid.ItemContainerGenerator.ContainerFromIndex(3));
+        SavePreview(window, "Drawings-summary-dark");
+        main.Settings.Theme.SetTheme(AppTheme.Light, persist: false);
+        window.Width = 1512;
+        window.Height = 900;
+        vm.SetViewCommand.Execute("List");
+        DoEvents();
     }
 
     private static void VerifyReviewOpinions(MainWindow window, MainWindowViewModel main)
@@ -1550,12 +1660,15 @@ public sealed class UiSmokeTests
             App.Services.GetRequiredService<DesignConditionExportService>(),
             App.Services.GetRequiredService<DesignConditionOperationCoordinator>(),
             App.Services.GetRequiredService<NotificationService>(), dialogs,
-            App.Services.GetRequiredService<IFilePickerService>());
+            App.Services.GetRequiredService<IFilePickerService>(),
+            App.Services.GetRequiredService<DrawingRecordRepository>(),
+            App.Services.GetRequiredService<DrawingRecordExportService>());
         var previousBinding = BindingOperations.GetBindingBase(view, FrameworkElement.DataContextProperty);
         var previousContext = view.DataContext;
         try
         {
             WaitForTask(module.EnsureLoadedAsync());
+            module.SelectedArchiveKind = DesignConditionArchiveKind.Issued;
             view.DataContext = module;
             DoEvents();
             foreach (var mode in new[] { "List", "Summary" })
@@ -1687,6 +1800,7 @@ public sealed class UiSmokeTests
 
     private sealed class RecordingConditionDialogs : IDialogService
     {
+        public bool ShowDrawingRecordEditor(DrawingRecordEditorViewModel editor) => false;
         public List<DesignConditionEditorViewModel> Editors { get; } = [];
         public DesignConditionEditorAction ShowDesignConditionEditor(DesignConditionEditorViewModel editor, DesignConditionAttachmentStorageService storage)
         {

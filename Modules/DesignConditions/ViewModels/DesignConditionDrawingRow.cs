@@ -1,3 +1,5 @@
+using System.Globalization;
+using KanbanForOne.Modules.DesignConditions.Models;
 using KanbanForOne.ViewModels;
 
 namespace KanbanForOne.Modules.DesignConditions.ViewModels;
@@ -17,7 +19,22 @@ public sealed class DesignConditionDrawingRow : ObservableObject
         _drawingCountText = drawingCountText;
     }
 
-    public string DrawingSize { get => _drawingSize; set => SetProperty(ref _drawingSize, value ?? string.Empty); }
+    public string DrawingSize
+    {
+        get => _drawingSize;
+        set { if (SetProperty(ref _drawingSize, value ?? string.Empty)) OnPropertyChanged(nameof(FoldedA1)); }
+    }
 
-    public string DrawingCountText { get => _drawingCountText; set => SetProperty(ref _drawingCountText, value ?? string.Empty); }
+    public string DrawingCountText
+    {
+        get => _drawingCountText;
+        set { if (SetProperty(ref _drawingCountText, value ?? string.Empty)) OnPropertyChanged(nameof(FoldedA1)); }
+    }
+
+    internal int? ParsedCount =>
+        int.TryParse(DrawingCountText.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var count) && count > 0
+            ? count : null;
+
+    public decimal? FoldedA1 => DesignConditionDrawingSizeCatalog.TryGetDefinition(DrawingSize, out var definition)
+        ? ParsedCount * definition.FoldedA1Factor : null;
 }

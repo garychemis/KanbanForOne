@@ -1,0 +1,113 @@
+<Window x:Class="KanbanForOne.Modules.DesignConditions.Views.DrawingRecordEditorDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="clr-namespace:KanbanForOne.Modules.DesignConditions.Views"
+        Title="{Binding EditorTitle}" Width="724" SizeToContent="Height" WindowStartupLocation="CenterOwner"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        ResizeMode="NoResize" ShowInTaskbar="False" Style="{StaticResource {x:Type Window}}"
+        PreviewKeyDown="OnPreviewKeyDown" FocusManager.FocusedElement="{Binding ElementName=ProjectInput}">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/KanbanForOne;component/Modules/DesignConditions/Views/DesignConditionControlStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="ResponsibilityOption" TargetType="ListBoxItem">
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="FocusVisualStyle" Value="{StaticResource ConditionKeyboardFocusStyle}" />
+                <Setter Property="Foreground" Value="{DynamicResource ConditionSecondaryTextBrush}" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ListBoxItem">
+                            <Border x:Name="Tile" Margin="1,0" Background="Transparent" CornerRadius="5">
+                                <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Tile" Property="Background" Value="{DynamicResource ConditionFieldHoverBrush}" />
+                                </Trigger>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter TargetName="Tile" Property="Background" Value="{DynamicResource ConditionFieldSelectedBrush}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource DesignConditionModuleAccentBrush}" />
+                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Border x:Name="DialogChrome" Margin="14" CornerRadius="12" Padding="22,16,22,18"
+            Background="{DynamicResource ConditionDialogSurfaceBrush}"
+            BorderBrush="{DynamicResource DesignConditionModuleBorderBrush}" BorderThickness="1">
+        <StackPanel>
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <Border Background="Transparent" MouseLeftButtonDown="OnHeaderMouseLeftButtonDown">
+                    <TextBlock Text="{Binding EditorTitle}" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"
+                               Foreground="{DynamicResource DesignConditionModuleTextBrush}" />
+                </Border>
+                <Button Grid.Column="1" Content="×" Click="OnCloseClick" AutomationProperties.Name="关闭" Style="{StaticResource ConditionCloseButtonStyle}" />
+            </Grid>
+            <Grid Margin="0,18,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.2*" /><ColumnDefinition Width="14" />
+                    <ColumnDefinition Width="*" /><ColumnDefinition Width="14" /><ColumnDefinition Width="236" />
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="项目号 *" Style="{StaticResource ConditionFieldLabelStyle}" />
+                    <ComboBox x:Name="ProjectInput" IsEditable="True" ItemsSource="{Binding Projects}"
+                              Text="{Binding ProjectNumber, UpdateSourceTrigger=PropertyChanged}" IsTextSearchEnabled="False"
+                              AutomationProperties.Name="项目号" AutomationProperties.IsRequiredForForm="True"
+                              Style="{StaticResource ConditionComboBoxStyle}" />
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="专业 *" Style="{StaticResource ConditionFieldLabelStyle}" />
+                    <ComboBox x:Name="DisciplineInput" IsEditable="True" ItemsSource="{Binding Disciplines}"
+                              Text="{Binding Discipline, UpdateSourceTrigger=PropertyChanged}" IsTextSearchEnabled="False"
+                              AutomationProperties.Name="专业" AutomationProperties.IsRequiredForForm="True"
+                              Style="{StaticResource ConditionComboBoxStyle}" />
+                </StackPanel>
+                <StackPanel Grid.Column="4">
+                    <TextBlock Text="职责 *" Style="{StaticResource ConditionFieldLabelStyle}" />
+                    <ListBox x:Name="ResponsibilityInput" Height="42" ItemsSource="{Binding Responsibilities}"
+                             SelectedItem="{Binding Responsibility, Mode=TwoWay}" ItemContainerStyle="{StaticResource ResponsibilityOption}"
+                             SelectionMode="Single" AutomationProperties.Name="职责" AutomationProperties.IsRequiredForForm="True"
+                             KeyboardNavigation.DirectionalNavigation="Cycle">
+                        <ListBox.ItemsPanel>
+                            <ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate>
+                        </ListBox.ItemsPanel>
+                        <ListBox.Template>
+                            <ControlTemplate TargetType="ListBox">
+                                <Border CornerRadius="6" Padding="3" Background="{DynamicResource ConditionFieldBackgroundBrush}"
+                                        BorderBrush="{DynamicResource ConditionFieldBorderBrush}" BorderThickness="1">
+                                    <ItemsPresenter />
+                                </Border>
+                            </ControlTemplate>
+                        </ListBox.Template>
+                    </ListBox>
+                </StackPanel>
+            </Grid>
+
+            <views:DrawingSpecificationEditor x:Name="Specifications" Height="281" Margin="0,18,0,0" />
+
+            <TextBlock Text="{Binding ValidationMessage}" Margin="0,12,0,0" TextWrapping="Wrap" FontSize="12"
+                       Foreground="{DynamicResource DangerBrush}" AutomationProperties.Name="图纸量保存提示"
+                       AutomationProperties.LiveSetting="Assertive"
+                       Visibility="{Binding HasValidationMessage, Converter={StaticResource BooleanToVisibilityConverterEx}}" />
+            <Grid Margin="0,18,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Button x:Name="DeleteButton" Content="删除记录" Click="OnDeleteClick" Foreground="{DynamicResource DangerBrush}"
+                        Visibility="{Binding Source, Converter={StaticResource NullToVisibilityConverter}}"
+                        Style="{StaticResource ConditionGhostButtonStyle}" />
+                <Button Grid.Column="2" Content="取消" IsCancel="True" Style="{StaticResource ConditionGhostButtonStyle}" />
+                <Button x:Name="SaveButton" Grid.Column="3" Margin="10,0,0,0" Content="保存" ToolTip="保存（Ctrl+S）"
+                        Click="OnSaveClick" Style="{StaticResource ConditionDialogPrimaryButtonStyle}" />
+            </Grid>
+        </StackPanel>
+    </Border>
+</Window>

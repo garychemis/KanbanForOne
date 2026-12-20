@@ -251,7 +251,7 @@ public sealed class MainWindowViewModel : ObservableObject
             "Today" => "今日任务",
             "Calendar" => "日历",
             "WorkHourSummary" => "人工时汇总",
-            "DesignConditions" => "设计条件归档",
+            "DesignConditions" => "设计文件记录",
             "ReviewOpinions" => "校核/审核意见",
             "High" => "高优先级",
             "Overdue" => "超期未完成",

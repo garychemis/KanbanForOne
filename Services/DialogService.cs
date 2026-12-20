@@ -33,4 +33,7 @@ public sealed class DialogService : IDialogService
         DesignConditionEditorViewModel editor,
         DesignConditionAttachmentStorageService storage)
         => DesignConditionEditorDialog.Show(DialogHelper.GetDialogOwner(), editor, storage);
+
+    public bool ShowDrawingRecordEditor(DrawingRecordEditorViewModel editor)
+        => new DrawingRecordEditorDialog(editor) { Owner = DialogHelper.GetDialogOwner() }.ShowDialog() == true;
 }

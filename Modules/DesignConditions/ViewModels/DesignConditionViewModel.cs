@@ -22,6 +22,7 @@ public sealed class DesignConditionViewModel : ObservableObject
     private readonly List<DesignConditionEntry> _allEntries = [];
     private readonly Dictionary<DesignConditionArchiveKind, ArchiveFilterState> _archiveFilters = new();
     private DesignConditionArchiveKind _selectedArchiveKind;
+    private int _selectedArchiveTabIndex;
     private bool _refreshingOptions;
     private bool _isInitialized;
     private int _loadVersion;
@@ -44,7 +45,9 @@ public sealed class DesignConditionViewModel : ObservableObject
         DesignConditionOperationCoordinator operations,
         NotificationService notifications,
         IDialogService dialogs,
-        IFilePickerService filePickers)
+        IFilePickerService filePickers,
+        DrawingRecordRepository drawingRecords,
+        DrawingRecordExportService drawingExport)
     {
         _database = database;
         _repository = repository;
@@ -55,6 +58,8 @@ public sealed class DesignConditionViewModel : ObservableObject
         _notifications = notifications;
         _dialogs = dialogs;
         _filePickers = filePickers;
+        Drawings = new DrawingRecordsViewModel(drawingRecords, drawingExport, operations, options,
+            notifications, dialogs, filePickers, _allEntries);
         NewCommand = new RelayCommand(() => ShowEditorAsync(null, DateTime.Today, SelectedArchiveKind));
         OpenCommand = new RelayCommand(OpenAsync);
         SetViewCommand = new RelayCommand(SetView);
@@ -75,28 +80,45 @@ public sealed class DesignConditionViewModel : ObservableObject
     public RelayCommand ClearFiltersCommand { get; }
     public RelayCommand ExportCommand { get; }
     public RelayCommand RetryCommand { get; }
+    public DrawingRecordsViewModel Drawings { get; }
+    public bool IsDrawingTab => SelectedArchiveTabIndex == 0;
+    public object ActiveSection => IsDrawingTab ? Drawings : this;
 
     public DesignConditionArchiveKind SelectedArchiveKind
     {
         get => _selectedArchiveKind;
         set
         {
-            if (value is not DesignConditionArchiveKind.Issued and not DesignConditionArchiveKind.Received || value == _selectedArchiveKind) return;
-            _archiveFilters[_selectedArchiveKind] = CaptureFilters();
-            _selectedArchiveKind = value;
-            RestoreFilters(_archiveFilters.GetValueOrDefault(value) ?? new ArchiveFilterState());
-            RefreshOptions();
-            NotifyArchiveProperties();
-            ApplyFilters();
+            if (value is DesignConditionArchiveKind.Issued or DesignConditionArchiveKind.Received)
+                SelectedArchiveTabIndex = value == DesignConditionArchiveKind.Issued ? 1 : 2;
         }
     }
+
+    // Tab order is independent of the persisted Issued (0) and Received (1) values.
     public int SelectedArchiveTabIndex
     {
-        get => IsReceivedArchive ? 1 : 0;
-        set { if (value is 0 or 1) SelectedArchiveKind = (DesignConditionArchiveKind)value; }
+        get => _selectedArchiveTabIndex;
+        set
+        {
+            if (value is < 0 or > 2 || value == _selectedArchiveTabIndex) return;
+            _selectedArchiveTabIndex = value;
+            if (!IsDrawingTab)
+            {
+                var kind = value == 1 ? DesignConditionArchiveKind.Issued : DesignConditionArchiveKind.Received;
+                if (kind != _selectedArchiveKind)
+                {
+                    _archiveFilters[_selectedArchiveKind] = CaptureFilters();
+                    _selectedArchiveKind = kind;
+                    RestoreFilters(_archiveFilters.GetValueOrDefault(kind) ?? new ArchiveFilterState());
+                    RefreshOptions();
+                }
+                ApplyFilters();
+            }
+            NotifyArchiveProperties();
+        }
     }
-    public bool IsReceivedArchive => SelectedArchiveKind == DesignConditionArchiveKind.Received;
-    public bool IsIssuedArchive => !IsReceivedArchive;
+    public bool IsReceivedArchive => !IsDrawingTab && SelectedArchiveKind == DesignConditionArchiveKind.Received;
+    public bool IsIssuedArchive => !IsDrawingTab && SelectedArchiveKind == DesignConditionArchiveKind.Issued;
     public int IssuedRecordCount => _allEntries.Count(item => item.ArchiveKind == DesignConditionArchiveKind.Issued);
     public int ReceivedRecordCount => _allEntries.Count(item => item.ArchiveKind == DesignConditionArchiveKind.Received);
     public string CurrentArchiveTitle => IsReceivedArchive ? "接受设计条件存档" : "提出设计条件归档";
@@ -104,6 +126,7 @@ public sealed class DesignConditionViewModel : ObservableObject
         ? "集中管理接受的设计条件，按接受日期查看、汇总和导出。"
         : "归档提出的设计条件，按提出日期查看、汇总和导出。";
     public string NewConditionLabel => IsReceivedArchive ? "新增接受条件" : "新增提出条件";
+    public string NewRecordLabel => NewConditionLabel;
     public string ArchiveDateLabel => IsReceivedArchive ? "接受日期" : "提出日期";
     public string DateFilterLabel => ArchiveDateLabel;
     public string ReceiverLabel => IsReceivedArchive ? "条件提出人" : "接收人";
@@ -126,8 +149,20 @@ public sealed class DesignConditionViewModel : ObservableObject
         get => _isLoading;
         private set { if (SetProperty(ref _isLoading, value)) ExportCommand.RaiseCanExecuteChanged(); }
     }
-    public bool ShowSummary { get => _showSummary; private set { if (SetProperty(ref _showSummary, value)) { OnPropertyChanged(nameof(ShowList)); } } }
+    public bool ShowSummary
+    {
+        get => _showSummary;
+        private set
+        {
+            if (!SetProperty(ref _showSummary, value)) return;
+            OnPropertyChanged(nameof(ShowList));
+            OnPropertyChanged(nameof(ShowConditionList));
+            OnPropertyChanged(nameof(ShowConditionSummary));
+        }
+    }
     public bool ShowList => !ShowSummary;
+    public bool ShowConditionList => !IsDrawingTab && ShowList;
+    public bool ShowConditionSummary => !IsDrawingTab && ShowSummary;
     public string ErrorMessage
     {
         get => _errorMessage;
@@ -173,6 +208,7 @@ public sealed class DesignConditionViewModel : ObservableObject
         _loadVersion++; // 使进行中的加载失效，避免旧结果覆盖恢复后的新数据
         IsLoading = false;
         ErrorMessage = string.Empty;
+        Drawings.Reset();
         ClearLoadedEntries();
         DataChanged?.Invoke(this, new DesignConditionChangedEventArgs(Guid.Empty, null, null));
     }
@@ -187,6 +223,8 @@ public sealed class DesignConditionViewModel : ObservableObject
             await _database.InitializeAsync();
             var entries = await _repository.GetAllAsync();
             if (version != _loadVersion) return; // 已被更新的加载取代，不碰任何状态
+            await Drawings.ReloadAsync();
+            if (version != _loadVersion) return;
             // 清理暂存目录是带副作用的操作，仅在当前版本仍在执行时进行，
             // 避免过期加载清掉仍在暂存中的附件文件。
             _storage.CleanupStaging();
@@ -201,9 +239,10 @@ public sealed class DesignConditionViewModel : ObservableObject
             if (version == _loadVersion)
             {
                 _isInitialized = false;
+                Drawings.Reset();
                 ClearLoadedEntries();
                 ErrorMessage = ex.Message;
-                _notifications.Notify($"加载设计条件失败：{ex.Message}");
+                _notifications.Notify($"加载设计文件记录失败：{ex.Message}");
             }
         }
         finally
@@ -463,6 +502,10 @@ public sealed class DesignConditionViewModel : ObservableObject
 
     private void NotifyArchiveProperties()
     {
+        OnPropertyChanged(nameof(IsDrawingTab));
+        OnPropertyChanged(nameof(ShowConditionList));
+        OnPropertyChanged(nameof(ShowConditionSummary));
+        OnPropertyChanged(nameof(ActiveSection));
         OnPropertyChanged(nameof(SelectedArchiveKind));
         OnPropertyChanged(nameof(SelectedArchiveTabIndex));
         OnPropertyChanged(nameof(IsReceivedArchive));
@@ -470,6 +513,7 @@ public sealed class DesignConditionViewModel : ObservableObject
         OnPropertyChanged(nameof(CurrentArchiveTitle));
         OnPropertyChanged(nameof(CurrentArchiveDescription));
         OnPropertyChanged(nameof(NewConditionLabel));
+        OnPropertyChanged(nameof(NewRecordLabel));
         OnPropertyChanged(nameof(ArchiveDateLabel));
         OnPropertyChanged(nameof(DateFilterLabel));
         OnPropertyChanged(nameof(ReceiverLabel));

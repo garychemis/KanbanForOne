@@ -44,6 +44,7 @@ namespace KanbanForOne
             services.AddSingleton<DesignConditionDatabaseService>();
             services.AddSingleton<DesignConditionAttachmentStorageService>();
             services.AddSingleton<DesignConditionExportService>();
+            services.AddSingleton<DrawingRecordExportService>();
             services.AddSingleton<DesignConditionBackupService>();
 
             // 仓储
@@ -55,6 +56,7 @@ namespace KanbanForOne
             services.AddSingleton<ReviewOpinionRepository>();
             services.AddSingleton<DesignConditionAttachmentRepository>();
             services.AddSingleton<DesignConditionRepository>();
+            services.AddSingleton<DrawingRecordRepository>();
             services.AddSingleton<IDesignConditionRepository>(sp => sp.GetRequiredService<DesignConditionRepository>());
             services.AddSingleton<DesignConditionOptionRepository>();
 

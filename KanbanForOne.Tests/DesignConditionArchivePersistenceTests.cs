@@ -32,7 +32,7 @@ public sealed class DesignConditionArchivePersistenceTests
         Assert.Equal(new DateTime(2026, 8, 19, 8, 0, 0), entry.CreatedAt);
         Assert.Equal("attachments/legacy.dwg", Assert.Single(entry.Attachments).RelativePath);
         Assert.Equal("2026-08-19T00:00:00.0000000", await fixture.ScalarAsync("SELECT IssuedDate FROM DesignConditions"));
-        Assert.Equal("4", await fixture.ScalarAsync("PRAGMA user_version"));
+        Assert.Equal("5", await fixture.ScalarAsync("PRAGMA user_version"));
         Assert.Equal("1", await fixture.ScalarAsync("SELECT COUNT(*) FROM DesignConditionOptions WHERE Value = '历史专业'"));
 
         // 历史 ISO 时间戳可按日期查询；迁移不需要改写原日期。
@@ -141,7 +141,7 @@ public sealed class DesignConditionArchivePersistenceTests
     }
 
     [Fact]
-    public async Task Legacy_backup_restores_as_issued_and_upgrades_to_v4()
+    public async Task Legacy_backup_restores_as_issued_and_upgrades_to_current_schema()
     {
         using var fixture = await Fixture.CreateAsync();
         var legacyDatabase = Path.Combine(fixture.Root, "legacy.db");
@@ -152,7 +152,7 @@ public sealed class DesignConditionArchivePersistenceTests
         Assert.Equal(DesignConditionArchiveKind.Issued, restored.ArchiveKind);
         Assert.Null(restored.ReceivedDate);
         Assert.Equal(LegacyId, restored.Id);
-        Assert.Equal("4", await fixture.ScalarAsync("PRAGMA user_version"));
+        Assert.Equal("5", await fixture.ScalarAsync("PRAGMA user_version"));
     }
 
     [Fact]
@@ -178,7 +178,7 @@ public sealed class DesignConditionArchivePersistenceTests
         Assert.Equal(LegacyId, restored.Id);
         Assert.Equal(DesignConditionArchiveKind.Issued, restored.ArchiveKind);
         Assert.Equal("2|3", restored.DrawingCounts);
-        Assert.Equal("4", await current.ScalarAsync("PRAGMA user_version"));
+        Assert.Equal("5", await current.ScalarAsync("PRAGMA user_version"));
         Assert.Equal("3", await legacy.ScalarAsync("PRAGMA user_version"));
         Assert.Empty(Directory.EnumerateDirectories(legacy.Options.BackupRoot, ".snapshot-*"));
     }
@@ -212,13 +212,13 @@ public sealed class DesignConditionArchivePersistenceTests
             using var version = connection.CreateCommand();
             version.CommandText = "PRAGMA user_version";
             Assert.Equal(manifestVersion, Convert.ToInt32(await version.ExecuteScalarAsync(TestContext.Current.CancellationToken)));
-            Assert.Contains(manifestVersion, new[] { 3, 4 });
+            Assert.Contains(manifestVersion, new[] { 3, DesignConditionDatabaseService.CurrentSchemaVersion });
         }
 
         using var target = await Fixture.CreateAsync();
         await target.Backup.RestoreAsync(backup.BackupPath);
         Assert.Equal(LegacyId, Assert.Single(await target.Repository.GetAllAsync()).Id);
-        Assert.Equal("4", await target.ScalarAsync("PRAGMA user_version"));
+        Assert.Equal("5", await target.ScalarAsync("PRAGMA user_version"));
         Assert.Empty(Directory.EnumerateDirectories(source.Options.BackupRoot, ".snapshot-*"));
     }
 
@@ -251,6 +251,135 @@ public sealed class DesignConditionArchivePersistenceTests
         await Assert.ThrowsAsync<InvalidDataException>(() => fixture.Backup.RestoreAsync(archivePath));
         Assert.Equal(current.Id, Assert.Single(await fixture.Repository.GetAllAsync()).Id);
     }
+
+    [Fact]
+    public async Task Drawing_records_round_trip_separately_from_conditions_and_calendar()
+    {
+        using var fixture = await Fixture.CreateAsync();
+        var repository = new DrawingRecordRepository(fixture.Database);
+        var record = Drawing() with { ProjectNumber = " p 100 ", Discipline = " 设备 " };
+        await repository.SaveAsync(record);
+        var saved = Assert.Single(await repository.GetAllAsync());
+        Assert.Equal(record.Id, saved.Id);
+        Assert.Equal("P100", saved.ProjectNumber);
+        Assert.Equal("设备", saved.Discipline);
+        Assert.Equal("设计", saved.Responsibility);
+        Assert.Equal("A0+0.25 × 2 · A4 × 3", saved.DrawingSummary);
+        Assert.Equal(5, saved.DrawingCount);
+        Assert.Equal(5.375m, saved.FoldedA1);
+        Assert.Equal(record.CreatedAt, saved.CreatedAt);
+        Assert.Empty(await fixture.Repository.GetAllAsync());
+        Assert.Empty(await fixture.Repository.GetCalendarSummariesAsync(record.CreatedAt.Date, record.CreatedAt.Date));
+
+        foreach (var role in new[] { "校核", "审核", "审定" })
+        {
+            var updated = saved with
+            {
+                Responsibility = role,
+                DrawingSpecifications = [new("A2", 7)],
+                CreatedAt = saved.CreatedAt.AddDays(1),
+                UpdatedAt = saved.UpdatedAt.AddDays(2)
+            };
+            await repository.SaveAsync(updated);
+            var current = Assert.Single(await repository.GetAllAsync());
+            Assert.Equal(saved.CreatedAt, current.CreatedAt);
+            Assert.Equal(updated.UpdatedAt, current.UpdatedAt);
+            Assert.Equal(role, current.Responsibility);
+            Assert.Equal(3.5m, current.FoldedA1);
+        }
+        await repository.SaveAsync(Drawing() with { Responsibility = "审定" });
+        Assert.Equal(2, (await repository.GetAllAsync()).Count);
+        Assert.Equal("设备", Assert.Single(await new DesignConditionOptionRepository(fixture.Database).GetAsync("Discipline")));
+        await repository.DeleteAsync(saved.Id);
+        Assert.NotEqual(saved.Id, Assert.Single(await repository.GetAllAsync()).Id);
+    }
+
+    [Fact]
+    public async Task Invalid_drawing_updates_do_not_replace_the_stored_record()
+    {
+        using var fixture = await Fixture.CreateAsync();
+        var repository = new DrawingRecordRepository(fixture.Database);
+        var record = Drawing();
+        await repository.SaveAsync(record);
+        DrawingRecord[] invalid =
+        [
+            record with { ProjectNumber = " " },
+            record with { Discipline = "" },
+            record with { Responsibility = "审查" },
+            record with { DrawingSpecifications = [] },
+            record with { DrawingSpecifications = [new("A5", 1)] },
+            record with { DrawingSpecifications = [new("A1", 0)] },
+            record with { DrawingSpecifications = [new("A3", 2), new("a3", 1)] },
+            record with { DrawingSpecifications = [new("A1", int.MaxValue), new("A2", 1)] }
+        ];
+        foreach (var item in invalid)
+            await Assert.ThrowsAsync<ArgumentException>(() => repository.SaveAsync(item));
+        var saved = Assert.Single(await repository.GetAllAsync());
+        Assert.Equal(record.DrawingSummary, saved.DrawingSummary);
+        Assert.Equal(record.Responsibility, saved.Responsibility);
+    }
+
+    [Fact]
+    public async Task V4_restore_preserves_received_conditions_and_protective_backup_recovers_v5_drawings()
+    {
+        using var fixture = await Fixture.CreateAsync();
+        var repository = new DrawingRecordRepository(fixture.Database);
+        var record = Drawing();
+        await repository.SaveAsync(record);
+        var legacyDatabase = Path.Combine(fixture.Root, "v4.db");
+        await WriteLegacyDatabaseAsync(legacyDatabase, """
+            ALTER TABLE DesignConditions ADD COLUMN ArchiveKind INTEGER NOT NULL DEFAULT 0;
+            ALTER TABLE DesignConditions ADD COLUMN ReceivedDate TEXT;
+            UPDATE DesignConditions SET ArchiveKind = 1, ReceivedDate = '2026-09-11';
+            PRAGMA user_version = 4;
+            """);
+
+        var restored = await fixture.Backup.RestoreAsync(CreateArchive(fixture.Root, legacyDatabase, 4));
+        await fixture.Database.InitializeAsync();
+        Assert.Equal("5", await fixture.ScalarAsync("PRAGMA user_version"));
+        Assert.Empty(await repository.GetAllAsync());
+        var received = Assert.Single(await fixture.Repository.GetAllAsync());
+        Assert.Equal(LegacyId, received.Id);
+        Assert.Equal(new DateTime(2026, 9, 11), received.ArchiveDate);
+        Assert.Single(received.Attachments);
+
+        await fixture.Backup.RestoreAsync(restored.ProtectiveBackupPath);
+        var recovered = Assert.Single(await repository.GetAllAsync());
+        Assert.Equal(record.Id, recovered.Id);
+        Assert.Equal(record.DrawingSummary, recovered.DrawingSummary);
+        Assert.Equal(record.FoldedA1, recovered.FoldedA1);
+    }
+
+    [Theory]
+    [InlineData("DROP TABLE DrawingRecords")]
+    [InlineData("ALTER TABLE DrawingRecords DROP COLUMN CreatedAt")]
+    [InlineData("UPDATE DrawingRecords SET DrawingCounts = '2|0'")]
+    [InlineData("UPDATE DrawingRecords SET DrawingSizes = 'A1|A5'")]
+    [InlineData("UPDATE DrawingRecords SET UpdatedAt = 'invalid'")]
+    public async Task Invalid_v5_snapshot_is_rejected_before_replacing_drawings(string sql)
+    {
+        using var source = await Fixture.CreateAsync();
+        await new DrawingRecordRepository(source.Database).SaveAsync(Drawing());
+        await source.ExecuteAsync(sql);
+        await source.Database.CheckpointAsync();
+        source.Database.ClearPool();
+        var archive = CreateArchive(source.Root, source.Options.DatabasePath, 5);
+
+        using var fixture = await Fixture.CreateAsync();
+        var repository = new DrawingRecordRepository(fixture.Database);
+        var current = Drawing();
+        await repository.SaveAsync(current);
+        await Assert.ThrowsAsync<InvalidDataException>(() => fixture.Backup.RestoreAsync(archive));
+        Assert.Equal(current.Id, Assert.Single(await repository.GetAllAsync()).Id);
+    }
+
+    private static DrawingRecord Drawing() => new()
+    {
+        ProjectNumber = "P100",
+        Discipline = "设备",
+        Responsibility = "设计",
+        DrawingSpecifications = [new("A0+0.25", 2), new("A4", 3)]
+    };
 
     private static DesignConditionEntry Entry(DesignConditionArchiveKind kind) => new()
     {

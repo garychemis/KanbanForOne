@@ -4,7 +4,14 @@ namespace KanbanForOne.Modules.DesignConditions.Data;
 
 public sealed class DesignConditionDatabaseService
 {
-    internal const int CurrentSchemaVersion = 4;
+    internal const int CurrentSchemaVersion = 5;
+    internal const string DrawingRecordSchemaSql = """
+        SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'DrawingRecords')
+           AND (SELECT COUNT(*) FROM pragma_table_info('DrawingRecords')
+                WHERE upper(type) = 'TEXT' AND "notnull" = 1 AND (name <> 'Id' OR pk = 1)
+                AND name IN ('Id', 'ProjectNumber', 'Discipline', 'Responsibility',
+                    'DrawingSizes', 'DrawingCounts', 'CreatedAt', 'UpdatedAt')) = 8
+        """;
     // 旧库可能保留 ISO 时间戳；日期查询取日部分，不改写历史原值。
     internal const string ArchiveDateSql = "CASE WHEN ArchiveKind = 1 THEN COALESCE(ReceivedDate, substr(IssuedDate, 1, 10)) ELSE substr(IssuedDate, 1, 10) END";
     internal const string InvalidArchiveDataSql = """
@@ -170,6 +177,24 @@ public sealed class DesignConditionDatabaseService
             }
         }
 
+        if (version < 5)
+        {
+            // V5 独立记录个人图纸量，不改变条件的归档类型、日期或日历统计。
+            await ExecuteAsync(connection,
+                """
+                CREATE TABLE IF NOT EXISTS DrawingRecords (
+                    Id TEXT NOT NULL PRIMARY KEY,
+                    ProjectNumber TEXT NOT NULL CHECK (trim(ProjectNumber) <> ''),
+                    Discipline TEXT NOT NULL CHECK (trim(Discipline) <> ''),
+                    Responsibility TEXT NOT NULL CHECK (Responsibility IN ('设计', '校核', '审核', '审定')),
+                    DrawingSizes TEXT NOT NULL CHECK (trim(DrawingSizes) <> ''),
+                    DrawingCounts TEXT NOT NULL CHECK (trim(DrawingCounts) <> ''),
+                    CreatedAt TEXT NOT NULL,
+                    UpdatedAt TEXT NOT NULL
+                )
+                """, transaction);
+        }
+
         await ValidateAsync(connection, transaction);
 
         foreach (var index in indexes)
@@ -246,6 +271,11 @@ public sealed class DesignConditionDatabaseService
         {
             throw new InvalidOperationException("设计条件数据库包含无效归档类型或接受日期。");
         }
+        await using var drawings = connection.CreateCommand();
+        drawings.Transaction = transaction;
+        drawings.CommandText = DrawingRecordSchemaSql;
+        if (Convert.ToInt32(await drawings.ExecuteScalarAsync()) != 1)
+            throw new InvalidOperationException("设计文件数据库初始化失败：图纸量记录表结构不完整。");
     }
 
     private static async Task<bool> ColumnExistsAsync(SqliteConnection connection, string table, string column, SqliteTransaction transaction)
